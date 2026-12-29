@@ -6,3 +6,12 @@ npm-debug.log
 README.md
 .next
 .git
+
+# Do not send secrets, local stores, or generated files to Docker.
+**/.env*
+**/node_modules
+**/.next
+**/.movex
+**/.nx
+**/prisma/db.sql
+**/prisma/*.db*

@@ -1,3 +1,6 @@
+# Local SQLite (separate from the inherited db.sql)
+DATABASE_URL=file:./orbitchess-local.db
+
 # SERVER
 
 ## Services

@@ -1,0 +1,45 @@
+name: orbitchess-local
+
+services:
+  movex:
+    build:
+      context: ../..
+      dockerfile: deploy/local/Dockerfile
+    image: orbitchess-local:dev
+    command: ["corepack", "yarn@1.22.22", "start:movex"]
+    environment:
+      NEXT_PUBLIC_ENV: local-dev
+      NEXT_PUBLIC_DEBUG_MODE: "false"
+      port: "3333"
+    ports:
+      - "127.0.0.1:3333:3333"
+  web:
+    image: orbitchess-local:dev
+    build:
+      context: ../..
+      dockerfile: deploy/local/Dockerfile
+    depends_on:
+      - movex
+    command:
+      - sh
+      - -ec
+      - corepack yarn@1.22.22 prisma-push && corepack yarn@1.22.22 start:client --hostname 0.0.0.0 --port 4200
+    environment:
+      DATABASE_URL: file:/data/orbitchess.db
+      AUTH_JWT_SECRET: ${ORBITCHESS_LOCAL_AUTH_SECRET:?Run bash deploy/local/setup.sh first}
+      NEXTAUTH_URL: http://localhost:4200
+      NEXT_PUBLIC_ENV: local-dev
+      NEXT_PUBLIC_DEBUG_MODE: "false"
+      NEXT_PUBLIC_CAMERA_ON: "false"
+      NEXT_PUBLIC_MOVEX_ENDPOINT_URL: localhost:3333
+      MOVEX_INTERNAL_ENDPOINT_URL: http://movex:3333
+      NEXT_PUBLIC_SIGNALING_SERVER_HOST: localhost
+      NEXT_PUBLIC_SIGNALING_SERVER_PORT: "9000"
+      NEXT_PUBLIC_SIGNALING_SERVER_SECURE: "0"
+    ports:
+      - "127.0.0.1:4200:4200"
+    volumes:
+      - orbitchess-db:/data
+
+volumes:
+  orbitchess-db:
