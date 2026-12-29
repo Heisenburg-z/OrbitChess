@@ -8,6 +8,7 @@ import { useContainerDimensions } from '@app/components/ContainerWithDimensions'
 type Props = {
   rightSideSize: number;
   compactLayout?: boolean;
+  compactTopComponent?: React.ReactNode;
   mainComponent:
     | ((p: { boardSize: number; compact?: boolean }) => React.ReactNode)
     | React.ReactNode;
@@ -19,10 +20,13 @@ type Props = {
 export const ResizableDesktopLayout = ({
   rightSideSize,
   compactLayout = false,
+  compactTopComponent,
   mainComponent,
   rightComponent,
 }: Props) => {
   const containerRef = useRef(null);
+  const compactScrollRef = useRef<HTMLDivElement>(null);
+  const [compactWidth, setCompactWidth] = useState(0);
   const [mainPanelPercentageSize, setMainPanelPercentageSize] = useState(0);
   const [boardSize, setBoardSize] = useState(0);
   const containerDimensions = useContainerDimensions(containerRef);
@@ -63,7 +67,20 @@ export const ResizableDesktopLayout = ({
   }, [containerDimensions, mainPanelPercentageSize, rightSidePct]);
 
   const compact = compactLayout && containerDimensions.updated && containerDimensions.width < 760;
-  const compactBoardSize = Math.max(0, Math.min(containerDimensions.width - rightSideSize, 540));
+  useEffect(() => {
+    if (!compact || !compactScrollRef.current) return;
+    const viewport = compactScrollRef.current;
+    const update = () => setCompactWidth(viewport.clientWidth);
+    update();
+    window.addEventListener('resize', update);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    observer?.observe(viewport);
+    return () => {
+      window.removeEventListener('resize', update);
+      observer?.disconnect();
+    };
+  }, [compact]);
+  const compactBoardSize = Math.max(0, Math.min(compactWidth || containerDimensions.width, 560));
   return (
     <div
       className="flex w-full h-full align-center justify-center min-w-0"
@@ -73,12 +90,15 @@ export const ResizableDesktopLayout = ({
       }}
     >
       {compact ? (
-        <div className="w-full h-full overflow-y-auto overflow-x-hidden flex flex-col gap-4 pb-4">
-          <main className="flex justify-center shrink-0" style={{ paddingRight: rightSideSize }}>
+        <div ref={compactScrollRef} className="orbit-compact-room w-full h-full overflow-y-auto overflow-x-hidden flex flex-col gap-3 pb-4">
+          {compactTopComponent && (
+            <div className="orbit-compact-room__top min-w-0 shrink-0">{compactTopComponent}</div>
+          )}
+          <main className="orbit-compact-room__board flex justify-center shrink-0" aria-label="Chessboard">
             {typeof mainComponent === 'function' ? mainComponent({ boardSize: compactBoardSize, compact: true }) : mainComponent}
           </main>
-          <aside className="min-w-0 flex flex-col shrink-0">
-            {typeof rightComponent === 'function' ? rightComponent({ boardSize: compactBoardSize }) : rightComponent}
+          <aside className="orbit-compact-room__details min-w-0 flex flex-col shrink-0" aria-label="Match details">
+            {typeof rightComponent === 'function' ? rightComponent({ boardSize: compactBoardSize, compact: true }) : rightComponent}
           </aside>
         </div>
       ) : <PanelGroup

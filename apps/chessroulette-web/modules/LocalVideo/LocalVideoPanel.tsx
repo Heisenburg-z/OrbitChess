@@ -295,45 +295,54 @@ export function LocalVideoPanel({ roomId, userId }: { roomId: string; userId: st
   }
 
   return (
-    <section className="rounded-xl border border-slate-600 bg-slate-900 p-3 flex flex-col gap-3" aria-label="Private video call">
-      <div>
-        <p className="text-xs font-bold uppercase tracking-wider text-emerald-400">Private video · test</p>
-        <h2 className="font-semibold text-white">Video with your opponent</h2>
-        <p className="text-xs text-slate-300">Camera and microphone are off by default. Preview locally, then join only if you want to share. You can also join without devices.</p>
+    <section className="orbit-video" aria-label="Private video call">
+      <div className="orbit-video__header">
+        <h2>Private video</h2>
+        <p role="status" aria-live="polite">
+          {phase === 'waiting' ? 'Waiting for your opponent…' :
+            phase === 'connecting' ? 'Connecting video…' :
+            phase === 'connected' ? 'Video connected' : 'Not sharing any media'}
+        </p>
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {local && cameraOn ? <PlayerVideo stream={local} muted label="Your preview" /> :
-          <div className="aspect-video rounded-xl bg-slate-800 grid place-items-center text-xs text-slate-300">Your camera is off</div>}
-        {remote ? <PlayerVideo stream={remote} muted={false} label="Opponent" /> :
-          <div className="aspect-video rounded-xl bg-slate-800 grid place-items-center text-xs text-slate-300">Opponent video off</div>}
+      <div className="orbit-video__tiles" aria-label="Camera views">
+        <div className="orbit-video__tile" data-orbit-video-tile="opponent">
+          {remote ? <PlayerVideo stream={remote} muted={false} label="Opponent" /> :
+            <div className="orbit-video__placeholder">
+              <span className="orbit-video__tile-label">Opponent</span>
+              <span>Camera off</span>
+            </div>}
+        </div>
+        <div className="orbit-video__tile" data-orbit-video-tile="self">
+          {local && cameraOn ? <PlayerVideo stream={local} muted label="Your preview" /> :
+            <div className="orbit-video__placeholder">
+              <span className="orbit-video__tile-label">You</span>
+              <span>Camera off</span>
+            </div>}
+        </div>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="orbit-video__device-controls" aria-label="Preview and device controls">
         <button type="button" disabled={pending} onClick={() => void toggle('video')}
-          className="rounded-lg border border-slate-500 px-3 py-2 text-xs text-white disabled:opacity-50">
+          aria-pressed={cameraOn} className="orbit-video__button">
           {cameraOn ? 'Turn camera off' : 'Preview camera'}
         </button>
         <button type="button" disabled={pending} onClick={() => void toggle('audio')}
-          className="rounded-lg border border-slate-500 px-3 py-2 text-xs text-white disabled:opacity-50">
+          aria-pressed={micOn} className="orbit-video__button">
           {micOn ? 'Mute microphone' : 'Enable microphone'}
         </button>
       </div>
-      <p role="status" aria-live="polite" className="text-sm text-slate-200">
-        {phase === 'waiting' ? 'Waiting for your opponent to join video…' :
-          phase === 'connecting' ? 'Connecting video…' :
-          phase === 'connected' ? 'Video connected' : 'Not sharing any media'}
-      </p>
-      {notice && <p role="alert" className="text-xs text-amber-300">{notice}</p>}
+      <p className="orbit-video__consent">Camera and mic start off. Preview privately, then join to share enabled devices. You can join without devices.</p>
+      {notice && <p role="alert" className="orbit-video__notice">{notice}</p>}
       {inCall ? (
         <button type="button" onClick={() => dispose('Video ended. Camera and microphone released.')}
-          className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white">Leave video</button>
+          className="orbit-video__button orbit-video__button--leave">Leave video</button>
       ) : (
-        <div className="flex flex-wrap gap-2">
+        <div className="orbit-video__join-controls">
           <button type="button" disabled={pending} onClick={join}
-            className="rounded-lg bg-emerald-400 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-50">
+            className="orbit-video__button orbit-video__button--join">
             {cameraOn || micOn ? 'Join video call' : 'Join without camera or mic'}
           </button>
           {(local || pending) && <button type="button" onClick={() => dispose('Preview stopped.')}
-            className="rounded-lg border border-slate-500 px-3 py-2 text-sm text-white">Stop preview</button>}
+            className="orbit-video__button">Stop preview</button>}
         </div>
       )}
     </section>

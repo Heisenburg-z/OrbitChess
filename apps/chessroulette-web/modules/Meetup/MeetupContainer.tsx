@@ -60,35 +60,81 @@ export const MeetupContainer = ({
     });
   }, [userId, meetupSettings.isStar]);
 
-  const nextOpponent = quickMatch && (
-    <button
-      type="button"
-      onClick={() => router.push('/room/find?userId=' + encodeURIComponent(generateGuestUserId()))}
-      className="rounded-lg border border-slate-500 px-4 py-3 text-center font-medium text-white hover:bg-slate-700"
-    >
-      Leave &amp; find next opponent
-    </button>
+  const roomActions = (
+    <nav className="orbit-match-actions" aria-label="Room actions">
+      {quickMatch && (
+        <button
+          type="button"
+          onClick={() => router.push('/room/find?userId=' + encodeURIComponent(generateGuestUserId()))}
+          className="orbit-video__button orbit-match-actions__next"
+        >
+          Leave &amp; find next opponent
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => router.push('/')}
+        className="orbit-video__button"
+      >
+        {match ? 'Leave match' : 'Leave room'}
+      </button>
+    </nav>
+  );
+
+  const videoStage = canVideo && roomId ? (
+    <LocalVideoPanel key={roomId + ':' + userId} roomId={roomId} userId={userId} />
+  ) : (
+    <section className="orbit-video" aria-label="Camera views">
+      <div className="orbit-video__header">
+        <h2>Private video</h2>
+        <p>{match ? 'Devices off' : 'Waiting for opponent'}</p>
+      </div>
+      <div className="orbit-video__tiles">
+        <div className="orbit-video__placeholder" data-orbit-video-tile="opponent">
+          <span className="orbit-video__tile-label">Opponent</span>
+          <span>{match ? 'Camera off' : 'Waiting to join'}</span>
+        </div>
+        <div className="orbit-video__placeholder" data-orbit-video-tile="self">
+          <span className="orbit-video__tile-label">You</span>
+          <span>Camera off</span>
+        </div>
+      </div>
+      <p className="orbit-video__consent">
+        {match ? 'Camera and microphone are off.' : 'Video is optional after an opponent joins.'}
+      </p>
+    </section>
+  );
+
+  const compactTop = (
+    <div className="orbit-match-top">
+      {videoStage}
+      {roomActions}
+    </div>
   );
 
   if (!match) {
     return (
       <ResizableDesktopLayout
         compactLayout
+        compactTopComponent={compactTop}
         mainComponent={({ boardSize, compact }) => (
-          <FreeboardContainer sizePx={boardSize} {...boardProps} rightSideComponent={compact ? null : boardProps.rightSideComponent} />
+          <FreeboardContainer
+            sizePx={boardSize}
+            {...boardProps}
+            rightSideComponent={compact ? null : boardProps.rightSideComponent}
+            rightSideSizePx={compact ? 0 : boardProps.rightSideSizePx}
+          />
         )}
         rightSideSize={boardProps.rightSideSizePx}
-        rightComponent={
-          <div className="flex flex-col flex-1 min-h-0 gap-4 overflow-y-auto">
-            {nextOpponent}
-            <div className="shrink-0 overflow-hidden rounded-lg shadow-2xl">
-              <p className="bg-slate-800 p-3 text-sm text-slate-300">Video is optional after an opponent joins.</p>
-            </div>
-            <div className="bg-slate-700 p-3 flex flex-col gap-2 flex-1 min-h-[8rem] rounded-lg shadow-2xl overflow-y-auto">
+        rightComponent={({ compact }) => (
+          <div className="orbit-match-sidebar flex flex-col flex-1 min-h-0 gap-3 overflow-y-auto">
+            {!compact && <>{roomActions}{videoStage}</>}
+            <div className="orbit-match-notation bg-slate-700 p-3 flex flex-col gap-2 flex-1 min-h-[8rem] rounded-lg overflow-y-auto">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">Moves</h2>
               <GameNotationWidget />
             </div>
           </div>
-        }
+        )}
       />
     );
   }
@@ -97,6 +143,7 @@ export const MeetupContainer = ({
     <MatchProvider match={match} userId={userId} dispatch={dispatch}>
       <ResizableDesktopLayout
         compactLayout
+        compactTopComponent={compactTop}
         mainComponent={({ boardSize, compact }) => (
           <PlayContainer
             // This resets the PlayContainer on each new game
@@ -107,23 +154,21 @@ export const MeetupContainer = ({
             }
             {...boardProps}
             rightSideComponent={compact ? null : boardProps.rightSideComponent}
+            rightSideSizePx={compact ? 0 : boardProps.rightSideSizePx}
           />
         )}
         rightSideSize={boardProps.rightSideSizePx}
-        rightComponent={
-          <div className="flex flex-col flex-1 min-h-0 gap-4 overflow-y-auto">
-            {nextOpponent}
-            <div className="shrink-0 overflow-hidden rounded-lg shadow-2xl">
-              {canVideo && roomId ? <LocalVideoPanel key={roomId + ':' + userId} roomId={roomId} userId={userId} /> :
-                <p className="bg-slate-800 p-3 text-sm text-slate-300">Camera and microphone are off.</p>}
-            </div>
+        rightComponent={({ compact }) => (
+          <div className="orbit-match-sidebar flex flex-col flex-1 min-h-0 gap-3 overflow-y-auto">
+            {!compact && <>{roomActions}{videoStage}</>}
             <MatchStateDisplayContainer />
-            <div className="bg-slate-700 p-3 flex flex-col gap-2 flex-1 min-h-[8rem] rounded-lg shadow-2xl overflow-y-auto">
+            <div className="orbit-match-notation bg-slate-700 p-3 flex flex-col gap-2 flex-1 min-h-[8rem] rounded-lg overflow-y-auto">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">Moves</h2>
               <GameNotationWidget />
               <PlayControlsContainer />
             </div>
           </div>
-        }
+        )}
       />
     </MatchProvider>
   );
