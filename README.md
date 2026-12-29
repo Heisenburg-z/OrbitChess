@@ -6,6 +6,10 @@ An independent DevOrbit Build community fork of [Chessroulette](https://github.c
 
 See [the contributor roadmap](docs/ROADMAP.md) for the initial work packages. Contributions are voluntary and separate from recruitment and paid client work.
 
+## Local development
+
+Follow [the Ubuntu Docker Compose guide](docs/LOCAL.md) for an isolated, camera-off guest sandbox. Public video matchmaking and production hosting are not enabled.
+
 ## Upstream project
 
 Chessroulette is an online platform that combines chess gameplay with real-time video interaction. It allows you to play one-on-one matches with friends or new opponents, join virtual classrooms for studying chess with instructors, and connect through video chat while playing. Designed to make online chess more interactive and personal, Chess Roulette helps players learn, play, and connect with ease.

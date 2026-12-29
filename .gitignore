@@ -61,3 +61,6 @@ yalc.lock
 TODO.md
 xmatter.sublime-project
 xmatter.sublime-workspace
+
+# OrbitChess local SQLite
+apps/chessroulette-web/prisma/orbitchess-local.db*

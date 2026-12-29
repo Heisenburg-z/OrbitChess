@@ -3,6 +3,11 @@
 import { getServerSession } from 'next-auth';
 import { CustomSession } from './types';
 
-export const getCustomServerSession = (
+export const getCustomServerSession = async (
   ...args: Parameters<typeof getServerSession>
-) => getServerSession(...args) as Promise<CustomSession>;
+): Promise<CustomSession | undefined> => {
+  if (process.env.NEXT_PUBLIC_ENV === 'local-dev') {
+    return undefined;
+  }
+  return ((await getServerSession(...args)) as CustomSession | null) ?? undefined;
+};
