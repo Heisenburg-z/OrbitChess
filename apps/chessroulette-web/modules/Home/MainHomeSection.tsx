@@ -102,7 +102,7 @@ export const MainHomeSection: React.FC<Props> = ({ className = '' }) => {
         </div>
         {process.env.NEXT_PUBLIC_ENV === 'local-dev' && (
           <p className="orbit-home__note">
-            Local development mode · Cameras and account sign-in disabled.
+            Local development mode · Camera and microphone off by default · Guest play.
           </p>
         )}
       </section>

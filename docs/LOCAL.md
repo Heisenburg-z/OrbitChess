@@ -10,7 +10,7 @@ Build. No real SMTP, OAuth, TURN, Stockfish or telemetry credentials are needed.
 - Docker Engine with Compose v2; use `docker compose version` to verify.
 - OpenSSL for setup and an internet connection for the initial image build.
 - Enough disk for the inherited monorepo and large dependency cache (allow
-  at least 12 GB free before starting). Ports 4200 and 3333 must be available.
+  at least 12 GB free before starting). Ports 4200, 3333 and 4280 must be available; all bind to host loopback.
 
 ## Start
 
@@ -49,10 +49,92 @@ Test the queue logic without dependencies:
 node --test scripts/matchmaking.test.cjs
 ```
 
-The camera is intentionally disabled; account endpoints are blocked in local
-guest mode. This first setup proves the local chess transport, not a complete
-video calling implementation. Later work adds a local PeerJS signaling server,
-synthetic media and a two-browser consent/teardown smoke test.
+## Opt-in video (local/private only)
+
+The legacy automatic-camera flag remains disabled. The new private video panel
+does not request any devices when the game or matchmaking starts. After two
+players match, either can click **Preview camera** or **Enable microphone**;
+the preview is local and muted. Both players separately click **Join video
+call**. A PC without a camera or mic can click **Join without camera or mic**
+and receive the other player's video. You can also enable devices while in the
+call. Turning camera off or muting stops that device's media track, rather
+than merely hiding its image. Leaving video or the chess room releases devices
+and closes the peer connection. If a player disconnects, the signaling lease
+expires after 15 seconds; the other player must explicitly join a new call.
+
+The signaling endpoint verifies the two current chess participants, requires
+private-test origin and independently opted-in tickets, and keeps bounded
+transient signaling messages in memory. It never records or stores video/audio.
+Direct WebRTC media uses no third-party STUN/TURN server. This is a trusted
+local-network experiment, not authenticated public video chat. No public
+deployment or stranger video is enabled. Account endpoints are still blocked.
+
+### Test on your phone and Ubuntu PC with private HTTPS
+
+Use your own two devices on the same Wi-Fi for the first media test.
+Install [Tailscale on Linux](https://tailscale.com/docs/install/linux) and
+[Tailscale on iOS](https://tailscale.com/docs/install/ios), and sign into the
+same **personal** tailnet. Keep that network limited to your own trusted
+devices; if it is shared, restrict its access before continuing.
+This is a private test; do **not** use Tailscale Funnel, Cloudflare public
+tunnels, public port forwarding, or change the existing DevOrbit service.
+
+1. From the OrbitChess repository root, configure the private origin from
+   your signed-in Ubuntu device's Tailscale DNS name and rebuild:
+
+   ```bash
+   bash deploy/local/setup.sh
+   bash deploy/local/configure-phone.sh
+   docker compose --env-file deploy/local/.env -f deploy/local/compose.yml up --build -d
+   ```
+
+   Save the printed private URL. If automatic detection fails, pass your
+   HTTPS Tailscale origin explicitly as shown in step 3.
+2. Check that Tailscale Serve port 8443 is not used by another service:
+   `sudo tailscale serve status`. Start a new dedicated HTTPS endpoint:
+
+   ```bash
+   sudo tailscale serve --bg --https=8443 http://127.0.0.1:4280
+   ```
+
+   If prompted, enable HTTPS in Tailscale's official setup flow. Look for
+   **Available within your tailnet** and copy the exact HTTPS origin including
+   `:8443` (no trailing slash).
+3. Only if the displayed URL differs from the configured one (or automatic
+   detection failed), configure the exact printed origin:
+
+   ```bash
+   bash deploy/local/configure-phone.sh https://your-pc.your-tailnet.ts.net:8443
+   docker compose --env-file deploy/local/.env -f deploy/local/compose.yml up -d web gateway
+   ```
+
+4. Open that same HTTPS URL on both devices (Safari on iPhone). Press Connect
+   on both, then on the Ubuntu PC choose **Join without camera or mic**. On
+   your phone choose **Preview camera**, grant permission if you want to, and
+   then **Join video call**. Test Camera off, microphone mute and Leave video;
+   keep both browsers open. The camera is not required to play chess.
+5. Confirm the URL is unreachable when Tailscale is disconnected on the phone.
+   Turn it back on to finish testing. If direct media cannot connect, continue
+   to play chess with video off. This test has no TURN relay, so connections
+   between different networks or restrictive Wi-Fi are not guaranteed.
+
+The [Serve documentation](https://tailscale.com/docs/reference/tailscale-cli/serve)
+explains TLS and the private endpoint. When you finish, remove only this
+OrbitChess Serve port (do not reset unrelated services):
+
+```bash
+sudo tailscale serve --bg --https=8443 off
+```
+
+### Local verification
+
+```bash
+node --test scripts/local-video.test.cjs scripts/matchmaking.test.cjs
+```
+
+These cover consent, cross-room isolation, ticket/offer validation, message
+acknowledgment, leave, timeout and the exact private-origin allowlist.
+The following chess transport smoke checks do not request real devices.
 
 To verify the transport automatically once both services are running:
 

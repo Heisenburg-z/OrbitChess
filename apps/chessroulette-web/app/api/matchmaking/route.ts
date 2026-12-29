@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { isPrivateTestOrigin } from '@app/modules/LocalAccess/origin';
 import { createQueue, type QueueStatus } from '@app/modules/Matchmaking/queue';
 
 export const runtime = 'nodejs';
@@ -23,17 +24,7 @@ function json(value: unknown, status = 200) {
   return NextResponse.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
-function isLoopbackOrigin(origin: string | null) {
-  if (!origin) return false;
-  try {
-    const url = new URL(origin);
-    return (url.protocol === 'http:' || url.protocol === 'https:') &&
-      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
-      url.origin === origin;
-  } catch {
-    return false;
-  }
-}
+
 
 
 async function getMeetupRoom(roomId: string) {
@@ -70,7 +61,7 @@ async function expose(state: QueueStatus) {
 
 export async function POST(req: NextRequest) {
   if (!localEnabled()) return json({ error: 'Local matchmaking unavailable' }, 404);
-  if (!isLoopbackOrigin(req.headers.get('origin'))) return json({ error: 'Local origin required' }, 403);
+  if (!isPrivateTestOrigin(req.headers.get('origin'), process.env.ORBITCHESS_PHONE_ORIGIN)) return json({ error: 'Private test origin required' }, 403);
 
   const contentLength = Number(req.headers.get('content-length') || 0);
   if (contentLength > 2048) return json({ error: 'Request too large' }, 413);

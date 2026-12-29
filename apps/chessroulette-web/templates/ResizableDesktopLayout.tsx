@@ -7,16 +7,18 @@ import { useContainerDimensions } from '@app/components/ContainerWithDimensions'
 
 type Props = {
   rightSideSize: number;
+  compactLayout?: boolean;
   mainComponent:
-    | ((p: { boardSize: number }) => React.ReactNode)
+    | ((p: { boardSize: number; compact?: boolean }) => React.ReactNode)
     | React.ReactNode;
   rightComponent:
-    | ((p: { boardSize: number }) => React.ReactNode)
+    | ((p: { boardSize: number; compact?: boolean }) => React.ReactNode)
     | React.ReactNode;
 };
 
 export const ResizableDesktopLayout = ({
   rightSideSize,
+  compactLayout = false,
   mainComponent,
   rightComponent,
 }: Props) => {
@@ -60,15 +62,26 @@ export const ResizableDesktopLayout = ({
     );
   }, [containerDimensions, mainPanelPercentageSize, rightSidePct]);
 
+  const compact = compactLayout && containerDimensions.updated && containerDimensions.width < 760;
+  const compactBoardSize = Math.max(0, Math.min(containerDimensions.width - rightSideSize, 540));
   return (
     <div
-      className="flex w-full h-full align-center justify-center"
+      className="flex w-full h-full align-center justify-center min-w-0"
       ref={containerRef}
       style={{
-        marginLeft: -negativeMargin,
+        marginLeft: compact ? 0 : -negativeMargin,
       }}
     >
-      <PanelGroup
+      {compact ? (
+        <div className="w-full h-full overflow-y-auto overflow-x-hidden flex flex-col gap-4 pb-4">
+          <main className="flex justify-center shrink-0" style={{ paddingRight: rightSideSize }}>
+            {typeof mainComponent === 'function' ? mainComponent({ boardSize: compactBoardSize, compact: true }) : mainComponent}
+          </main>
+          <aside className="min-w-0 flex flex-col shrink-0">
+            {typeof rightComponent === 'function' ? rightComponent({ boardSize: compactBoardSize }) : rightComponent}
+          </aside>
+        </div>
+      ) : <PanelGroup
         autoSaveId="desktop-room-layout" // TODO should this be dyanmic?
         direction="horizontal"
         className="relative"
@@ -100,7 +113,7 @@ export const ResizableDesktopLayout = ({
             ? rightComponent({ boardSize })
             : rightComponent}
         </Panel>
-      </PanelGroup>
+      </PanelGroup>}
     </div>
   );
 };
