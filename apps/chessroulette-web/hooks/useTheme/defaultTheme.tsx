@@ -96,9 +96,28 @@ const outpostTheme: Theme = {
   },
 };
 
-export const defaultTheme = chessrouletteTheme;
+const orbitChessTheme: Theme = {
+  name: 'orbitchess',
+  board: {
+    darkSquare: '#487e72',
+    lightSquare: '#e9e4d2',
+    arrowColors: ['#e9b765', '#0b7669', '#53666c'],
+    lastMoveToSquare: '#e5bb70',
+    lastMoveFromSquare: '#d9b66e',
+    preMoveFromSquare: '#8bb6ce',
+    preMoveToSquare: '#8bb6ce',
+    hoveredSquare: '#8cc8b3',
+    clickedPieceSquare: '#8cc8b3',
+    renderPiece: regularPieceTheme.renderPiece,
+    customPieces: regularPieceTheme.getCustomPieces(),
+  },
+};
+
+export const defaultTheme = orbitChessTheme;
 
 export const themes = {
+  orbitchess: orbitChessTheme,
+  chessroulette: chessrouletteTheme,
   outpost: outpostTheme,
   op: outpostTheme,
 };

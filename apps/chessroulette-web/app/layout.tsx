@@ -4,8 +4,9 @@ import { Metadata } from 'next';
 import '../styles.css';
 
 export const metadata: Metadata = {
-  title: 'Home | Chessroulette',
-  description: '',
+  title: 'OrbitChess',
+  description: 'An open-source chess space by the DevOrbit Build community. Play, study and connect.',
+  icons: { icon: '/orbitchess-icon.svg' },
 };
 
 const isLocal = process.env.NEXT_PUBLIC_ENV === 'local-dev';
