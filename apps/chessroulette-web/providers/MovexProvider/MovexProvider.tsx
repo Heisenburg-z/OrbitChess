@@ -8,6 +8,7 @@ import { config } from '../../config';
 import { useSessionUserOrSetAsGuest } from '../../modules/User/hooks';
 import { CustomSession } from '../../services/Auth';
 import movexConfig from '../../movex.config';
+import { isTailnetOrigin } from '@app/modules/LocalAccess/origin';
 
 export type Props = React.PropsWithChildren<{
   session?: CustomSession;
@@ -20,10 +21,19 @@ export const MovexProvider = React.memo(({ session, children }: Props) => {
     setSentryUser(user);
   }, [user.id]);
 
+  // On the private HTTPS gateway, proxy Socket.IO through the same origin.
+  // Keep the original localhost:3333 endpoint for direct Ubuntu testing.
+  const origin = typeof window === 'undefined' ? undefined : window.location.origin;
+  const phoneOrigin = process.env.NEXT_PUBLIC_ORBITCHESS_PHONE_ORIGIN;
+  const gatewayOrigin = origin && config.ENV === 'local-dev' &&
+    ((isTailnetOrigin(phoneOrigin) && origin === phoneOrigin) ||
+     /^http:\/\/(localhost|127\.0\.0\.1):4280$/.test(origin));
+  const endpoint = gatewayOrigin ? origin : config.MOVEX_ENDPOINT_URL;
+
   return (
     <NativeMovexProvider
       movexDefinition={movexConfig}
-      endpointUrl={config.MOVEX_ENDPOINT_URL}
+      endpointUrl={endpoint}
       clientId={user.id}
       clientInfo={{
         displayName: user.displayName,
