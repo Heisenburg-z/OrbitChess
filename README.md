@@ -1,4 +1,12 @@
-# Chessroulette
+# OrbitChess
+
+An independent DevOrbit Build community fork of [Chessroulette](https://github.com/movesthatmatter/chessroulette), licensed under MIT. Original copyright and license remain in [LICENSE](LICENSE).
+
+**Status:** development and setup validation; not a public matchmaking service. The goal is a chess-first experience where two consenting players can meet over live video.
+
+See [the contributor roadmap](docs/ROADMAP.md) for the initial work packages. Contributions are voluntary and separate from recruitment and paid client work.
+
+## Upstream project
 
 Chessroulette is an online platform that combines chess gameplay with real-time video interaction. It allows you to play one-on-one matches with friends or new opponents, join virtual classrooms for studying chess with instructors, and connect through video chat while playing. Designed to make online chess more interactive and personal, Chess Roulette helps players learn, play, and connect with ease.
 
@@ -6,7 +14,7 @@ Chessroulette is an online platform that combines chess gameplay with real-time 
 <div align="center">
 
 [![License][license-image]][license-url]
-[![contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg?style=flat)](https://github.com/movesthatmatter/chessroulette/issues)
+[![contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg?style=flat)](https://github.com/Heisenburg-z/OrbitChess/issues)
 
 
 [license-image]: https://img.shields.io/badge/license-MIT-green
@@ -16,7 +24,7 @@ Chessroulette is an online platform that combines chess gameplay with real-time 
 
 ## 🙏 Contributing
 
-First off, thank you for showing an interest in contributing to the Chessroulette project! We have created a [Contributing Guide](https://github.com/movesthatmatter/chessroulette/blob/main/CONTRIBUTING.md) that will show you how to setup a development environment and how to open pull requests and submit changes.
+First off, thank you for showing an interest in contributing to the Chessroulette project! We have created a [Contributing Guide](CONTRIBUTING.md) that will show you how to setup a development environment and how to open pull requests and submit changes.
 
 ## 💾 Project Setup
 
@@ -42,10 +50,10 @@ Chessroulette is using a handful of services to function properly.
 yarn
 ```
 
-1. Create an Env file `.env.local` at the project root, and duplicate the sample variables found at `sample.env` into it. Replace the "TBD" values with your own tokens!
+1. Create an Env file `.env.local` at the project root, and duplicate the sample variables found at `sampleEnv` into it. Replace the "TBD" values with your own tokens!
    
 ```bash
-touch .env.file; cat sample.env > .env.file
+cp sampleEnv .env.local
 ```
 
 1. Start the Client
@@ -63,7 +71,7 @@ yarn start:movex
 
 ## 🛡️ License
 
-Movex is licensed under the MIT License - see the [LICENSE](https://github.com/movesthatmatter/movex/blob/main/LICENSE) file for details.
+This fork retains the upstream MIT license. See [LICENSE](LICENSE).
 
 
 ## 👽 Community

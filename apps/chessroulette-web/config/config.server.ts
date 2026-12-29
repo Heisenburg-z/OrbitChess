@@ -1,5 +1,3 @@
-import { config } from './config.client';
-
 export const serverConfig = {
   auth: {
     JWT_SECRET: process.env.AUTH_JWT_SECRET as string,
@@ -14,7 +12,3 @@ export const serverConfig = {
     TWILIO_AUTH_TOKEN: process.env.TWILIO_AUTH_TOKEN as string,
   },
 };
-
-if (config.DEBUG_MODE) {
-  console.log('Server Config', serverConfig);
-}
