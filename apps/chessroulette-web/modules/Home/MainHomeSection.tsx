@@ -1,6 +1,5 @@
 import React from 'react';
 import { Session } from 'next-auth';
-import { Button } from '@app/components/Button';
 import { links } from '../Room/links';
 import Link from 'next/link';
 
@@ -58,6 +57,9 @@ function BoardPreview() {
 }
 
 export const MainHomeSection: React.FC<Props> = ({ className = '' }) => {
+  const localQueue = process.env.NEXT_PUBLIC_ENV === 'local-dev' &&
+    process.env.ORBITCHESS_LOCAL_MATCHMAKING === 'true' &&
+    process.env.NEXT_PUBLIC_CAMERA_ON !== 'true';
   return (
     <main className={`orbit-home flex-1 ${className}`}>
       <section className="orbit-home__copy">
@@ -69,40 +71,27 @@ export const MainHomeSection: React.FC<Props> = ({ className = '' }) => {
           Make your<br className="orbit-title-break" /> <span>next move.</span>
         </h1>
         <p className="orbit-home__description">
-          Chess is better together. Invite a friend, share a board, and explore
-          new positions in an open-source chess space built for connection.
+          Chess is better together. {localQueue ? 'Find another waiting player or invite a friend.' : 'Invite a friend and share a board.'}
+          {' '}Explore new positions in an open-source chess space built for connection.
         </p>
         <div className="orbit-home__actions">
-          <div className="flex gap-4 bg-red-100s justify-center md:justify-start">
-            <Link
-              href={links.getOnDemandRoomCreationLink({
-                activity: 'meetup',
-                star: '1', // TODO: Would be better to type it
-              })}
-            >
-              <Button type="primary" className="font-bold w-full">
+          <div className="flex flex-wrap gap-3 justify-center md:justify-start">
+            {localQueue && (
+              <Link href="/room/find" className="orbit-cta orbit-cta--primary">
                 Connect
-              </Button>
+              </Link>
+            )}
+            <Link
+              href={links.getOnDemandRoomCreationLink({ activity: 'meetup', star: '1' })}
+              className={localQueue ? 'orbit-cta' : 'orbit-cta orbit-cta--primary'}
+            >
+              Private match
             </Link>
             <Link
-              href={links.getOnDemandRoomCreationLink({
-                activity: 'learn',
-                instructor: true,
-              })}
+              href={links.getOnDemandRoomCreationLink({ activity: 'learn', instructor: true })}
+              className="orbit-cta"
             >
-              <Button type="primary" className="font-bold w-full">
-                Play
-              </Button>
-            </Link>
-            <Link
-              href={links.getOnDemandRoomCreationLink({
-                activity: 'learn',
-                instructor: true,
-              })}
-            >
-              <Button type="primary" className="font-bold w-full">
-                Study
-              </Button>
+              Study
             </Link>
           </div>
         </div>

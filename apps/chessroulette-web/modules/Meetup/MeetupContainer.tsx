@@ -16,6 +16,8 @@ import {
 import { PlayControlsContainer } from '@app/modules/Match/Play/containers';
 import { FreeboardContainer } from '@app/components/Boards';
 import { useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { generateGuestUserId } from '@app/util';
 import { useMeetupActivitySettings } from '../Room/activities/Meetup/useMeetupActivitySettings';
 import { MeetupActions } from './movex';
 
@@ -38,6 +40,9 @@ export const MeetupContainer = ({
   ...boardProps
 }: Props) => {
   const meetupSettings = useMeetupActivitySettings();
+  const params = useSearchParams();
+  const router = useRouter();
+  const quickMatch = process.env.NEXT_PUBLIC_ENV === 'local-dev' && params.get('quick') === '1';
   useEffect(() => {
     dispatch({
       type: 'meetup:join',
@@ -48,6 +53,16 @@ export const MeetupContainer = ({
     });
   }, [userId, meetupSettings.isStar]);
 
+  const nextOpponent = quickMatch && (
+    <button
+      type="button"
+      onClick={() => router.push('/room/find?userId=' + encodeURIComponent(generateGuestUserId()))}
+      className="rounded-lg border border-slate-500 px-4 py-3 text-center font-medium text-white hover:bg-slate-700"
+    >
+      Leave &amp; find next opponent
+    </button>
+  );
+
   if (!match) {
     return (
       <ResizableDesktopLayout
@@ -57,6 +72,7 @@ export const MeetupContainer = ({
         rightSideSize={boardProps.rightSideSizePx}
         rightComponent={
           <div className="flex flex-col flex-1 min-h-0 gap-4">
+            {nextOpponent}
             <div className="overflow-hidden rounded-lg shadow-2xl">
               <PeerToPeerCameraWidget />
             </div>
@@ -86,6 +102,7 @@ export const MeetupContainer = ({
         rightSideSize={boardProps.rightSideSizePx}
         rightComponent={
           <div className="flex flex-col flex-1 min-h-0 gap-4">
+            {nextOpponent}
             <div className="overflow-hidden rounded-lg shadow-2xl">
               <PeerToPeerCameraWidget />
             </div>

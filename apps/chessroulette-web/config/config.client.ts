@@ -42,4 +42,4 @@ if (DEBUG_MODE) {
   console.debug('Client Config', config);
 }
 
-console.log(`Welcome to Chessroulette ${RELEASE_VERSION}!`);
+console.log(`Welcome to OrbitChess ${RELEASE_VERSION}!`);

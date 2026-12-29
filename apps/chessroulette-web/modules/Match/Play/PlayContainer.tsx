@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { DistributiveOmit } from 'movex-core-util';
 import { useCurrentOrPrevMatchPlay, usePlayActionsDispatch } from './hooks';
 import {
@@ -14,6 +15,7 @@ export type PlayerContainerProps = DistributiveOmit<
 export const PlayContainer = (playBoardProps: PlayerContainerProps) => {
   const play = useCurrentOrPrevMatchPlay();
   const dispatch = usePlayActionsDispatch();
+  const quickMatch = useSearchParams().get('quick') === '1';
 
   useEffect(() => {
     if (!play.hasGame) {
@@ -21,7 +23,10 @@ export const PlayContainer = (playBoardProps: PlayerContainerProps) => {
     }
 
     // Advance the game to "idling" if the game is still in pending AND the User is the one of the players
-    if (play.game.status === 'pending' && play.canUserPlay) {
+    // In quick matches, only white starts the pending game to avoid two
+    // simultaneous start actions from the newly paired browsers.
+    if (play.game.status === 'pending' && play.canUserPlay &&
+        (!quickMatch || play.playersBySide.home.color === 'w')) {
       dispatch((masterContext) => ({
         type: 'play:start',
         payload: {
@@ -34,7 +39,7 @@ export const PlayContainer = (playBoardProps: PlayerContainerProps) => {
         },
       }));
     }
-  }, [play.game?.status, play.canUserPlay, dispatch]);
+  }, [play.game?.status, play.canUserPlay, dispatch, quickMatch]);
 
   return (
     <GameBoardContainer

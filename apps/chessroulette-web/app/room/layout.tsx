@@ -4,7 +4,7 @@ import { getCustomServerSession } from '@app/services/Auth/getCustomServerSessio
 import { MovexProvider } from '@app/providers/MovexProvider';
 
 export const metadata: Metadata = {
-  title: 'Room | Chessroulette',
+  title: 'Room | OrbitChess',
   description: '',
 };
 
