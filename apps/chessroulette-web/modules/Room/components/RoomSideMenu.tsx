@@ -1,10 +1,9 @@
 'use client';
 
-import Link from 'next/link';
 import { ClipboardCopyButton } from '@app/components/ClipboardCopyButton';
 import { Icon } from '@app/components/Icon';
 import { RoomActivityType } from '../links';
-import { useRoomSettings, useRoomLinkId } from '../hooks';
+import { useRoomLinkId } from '../hooks';
 
 type Props = {
   roomId: string;
@@ -12,7 +11,6 @@ type Props = {
 };
 
 export const RoomSideMenu = ({ activity }: Props) => {
-  const roomSettings = useRoomSettings(activity);
   const { joinRoomLink } = useRoomLinkId(activity);
 
   return (
@@ -22,24 +20,16 @@ export const RoomSideMenu = ({ activity }: Props) => {
           buttonComponentType="Button"
           value={joinRoomLink}
           render={(copied) => (
-            <>
-              {copied ? (
-                <Link
-                  href={joinRoomLink}
-                  target="_blank"
-                  onClick={(e) => e.preventDefault()}
-                >
-                  <Icon name="CheckIcon" className="w-4 h-4" />
-                </Link>
-              ) : (
-                <Icon name="PaperAirplaneIcon" className="w-4 h-4" />
-              )}
-            </>
+            <span className="flex flex-col gap-1 items-center">
+              <Icon name={copied ? 'CheckIcon' : 'PaperAirplaneIcon'} className="w-4 h-4" />
+              <span aria-live="polite">{copied ? 'Copied' : 'Invite'}</span>
+            </span>
           )}
-          bgColor="green"
-          type="custom"
+          aria-label="Copy private room invitation link"
+          title="Copy private room invitation link"
+          type="primary"
           size="sm"
-          tooltip={roomSettings.joinRoomLinkTooltip || 'Invite Opponent'}
+          tooltip="Copy invite link"
         />
       )}
     </div>

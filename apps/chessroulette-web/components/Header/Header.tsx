@@ -4,7 +4,6 @@ import { CustomSession } from '@app/services/Auth';
 import ConnectionStatus from './ConnectionStatus';
 import Image from 'next/image';
 import GithubLogo from './assets/github-mark-white.svg';
-import DiscordLogo from './assets/discord-icon-svgrepo-com.svg';
 
 type Props = {
   themeName?: string;
@@ -15,42 +14,27 @@ type Props = {
 
 export default (props: Props) => {
   return (
-    <header
-      className="
-      pl-[max(env(safe-area-inset-left),1.5rem)]
-      pr-[max(env(safe-area-inset-right),1.5rem)]
-      pt-[max(env(safe-area-inset-top),1rem)]
-      pb-[1rem]
-      flex justify-between"
-    >
-      <Link href="/">
+    <header className="orbit-header">
+      <Link href="/" aria-label="OrbitChess home" className="orbit-header__brand">
         <Logo themeName={props.themeName} />
       </Link>
-      <div className="flex gap-6 items-center justify-end">
+      <div className="orbit-header__links">
         {props.showConnectionStatus && <ConnectionStatus />}
-
         {props.showOnboarding && (
           <>
+            <span className="orbit-header__tag">OPEN SOURCE</span>
             <Link
-              href="https://github.com/movesthatmatter/chessroulette"
+              href="https://github.com/Heisenburg-z/OrbitChess"
               target="_blank"
-              title="GitHub"
-              className='hover:opacity-80'
+              rel="noreferrer"
+              title="OrbitChess on GitHub"
+              aria-label="OrbitChess on GitHub (opens a new tab)"
+              className="orbit-header__github"
             >
-              <Image src={GithubLogo} alt="Github" width={24} />
-            </Link>
-            <Link
-              href="https://discord.gg/hudVbHH4m8"
-              target="_blank"
-              title="Discord"
-              className='hover:opacity-80'
-            >
-              <Image src={DiscordLogo} alt="Discord" width={24} />
+              <Image src={GithubLogo} alt="" width={20} /><span>GitHub</span>
             </Link>
           </>
         )}
-
-        {/* {props.showOnboarding && <OnboardingWidget session={props.session} />} */}
       </div>
     </header>
   );

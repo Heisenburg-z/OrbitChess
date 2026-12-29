@@ -13,8 +13,8 @@ type Props = React.PropsWithChildren & {
 };
 
 export const RoomTemplate = (props: Props) => (
-  <div className="flex h-screen w-screen">
-    <div className="flex flex-col flex-1">
+  <div className="orbit-room flex h-screen w-screen">
+    <div className="flex flex-col flex-1 min-w-0">
       <Header themeName={props.themeName} showConnectionStatus />
       <div
         className={`
@@ -27,9 +27,9 @@ export const RoomTemplate = (props: Props) => (
         <div className="absolute inset-0">{props.children}</div>
       </div>
     </div>
-    <menu className="bg-slate-700 flex-0 flex flex-col p-2">
+    <menu className="orbit-room__menu flex-0 flex flex-col p-2">
       <OnboardingWidget session={props.session} />
-      <div className="pb-6 border-b border-slate-500 mb-4" />
+      <div className="pb-3 border-b border-slate-600 mb-4" />
       {props.roomId && (
         <RoomSideMenu roomId={props.roomId} activity={props.activity} />
       )}

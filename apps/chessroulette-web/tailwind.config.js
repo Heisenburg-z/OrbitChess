@@ -14,16 +14,28 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // purple: '#5A20FE',
+        // OrbitChess palette: preserve legacy utility names for existing components.
         purple: 'red',
+        slate: {
+          ...colors.slate,
+          200: '#dae5e2',
+          300: '#c1d0cd',
+          400: '#93aaa6',
+          500: '#617a75',
+          600: '#344b47',
+          700: '#203430',
+          800: '#162925',
+          900: '#0d1917',
+        },
         indigo: {
           ...colors.indigo,
-          200: '#E7DFFF',
-          300: '#BFA8FF',
-          400: '#A383FF',
-          500: '#5A20FE',
-          600: '#410ED1',
-          700: '#2E0899',
+          200: '#d1fae5',
+          300: '#a7f3d0',
+          400: '#6ee7b7',
+          500: '#087f70',
+          600: '#096459',
+          700: '#064e44',
+          800: '#06443c',
         },
       },
     },

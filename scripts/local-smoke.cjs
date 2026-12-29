@@ -34,7 +34,7 @@ function connect(id) {
 async function main() {
   const home = await fetch(webUrl + '/');
   assert.equal(home.status, 200);
-  assert.match(await home.text(), /We are back/);
+  assert.match(await home.text(), /OrbitChess/);
   const auth = await fetch(webUrl + '/api/auth/providers');
   assert.equal(auth.status, 403);
   const a = await connect(alice), b = await connect(bob);
