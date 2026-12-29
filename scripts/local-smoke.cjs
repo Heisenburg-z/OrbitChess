@@ -35,14 +35,21 @@ async function main() {
   const home = await fetch(webUrl + '/');
   assert.equal(home.status, 200);
   assert.match(await home.text(), /OrbitChess/);
+  const privatePage = await fetch(webUrl + '/room/new?activity=meetup&star=1');
+  assert.equal(privatePage.status, 200);
   const auth = await fetch(webUrl + '/api/auth/providers');
   assert.equal(auth.status, 403);
   const a = await connect(alice), b = await connect(bob);
   const ra = a.register('room'), rb = b.register('room');
   const room = await ra.create({activity:{activityType:'meetup',activityState:{participantsById:{},match:null}}},'local-smoke-' + suffix).resolveUnwrap();
-  const oa = ra.bind(room.rid), ob = rb.bind(room.rid);
-  const state = o => o.getUnwrappedState()?.activity?.activityState;
-  await until(() => state(oa) && state(ob), 'both clients receive shared room state');
+  const state = o => {
+    const activity = o.getUnwrappedState()?.activity;
+    return activity?.activityType === 'meetup' ? activity.activityState : undefined;
+  };
+  const oa = ra.bind(room.rid);
+  await until(() => state(oa) && oa.get().subscribers[alice], 'first guest subscribed');
+  const ob = rb.bind(room.rid);
+  await until(() => state(ob) && oa.get().subscribers[bob] && ob.get().subscribers[alice], 'both clients receive actual meetup state');
   oa.dispatch({type:'meetup:join',payload:{userId:alice,isStar:true}});
   await until(() => state(ob)?.participantsById?.[alice], 'Bob sees Alice join');
   ob.dispatch({type:'meetup:join',payload:{userId:bob,isStar:false}});

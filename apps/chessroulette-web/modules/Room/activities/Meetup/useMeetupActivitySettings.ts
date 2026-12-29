@@ -17,7 +17,7 @@ export const useMeetupActivitySettings = (): MeetupActivitySettings => {
 
   return {
     isBoardFlipped: !isStar,
-    showJoinRoomLink: isStar,
+    showJoinRoomLink: isStar && updateableSearchParams.get('quick') !== '1',
     joinRoomLinkParams: {},
     canResetBoard: isStar,
     isStar,

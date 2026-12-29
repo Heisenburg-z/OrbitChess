@@ -28,9 +28,26 @@ minutes. Docker holds the new SQLite database in a separate named volume.
 
 When the web service is ready, open <http://localhost:4200>. Open another
 independent browser profile or incognito window for the other guest. Start
-with the **Connect** (meetup) room, share its room invite link, and check that
+with **Private match**, share its room invite link, and check that
 both guests can join. Use private synthetic names and game data. Do not reuse
 a URL containing the first guest's userId as the second guest.
+
+For automatic matchmaking, open both independent profiles on the homepage and
+press **Connect** in each. The first waits, the second pairs with it, and both
+automatically open a shared board. Use Cancel search or wait for the two-minute
+timeout; the match sidebar provides Leave & find next opponent. A disconnected
+waiting guest expires after 15 seconds. A room must exist and the first guest must have entered before the other
+guest receives its link. A reload or restart may end a pending search; retry
+from the homepage. The queue is in memory, intended only for one loopback web
+process, with no public authentication or persistent session guarantee. It
+does not yet resolve in-game abandonment or rejoin; do not expose it publicly.
+The private invite path remains separate.
+
+Test the queue logic without dependencies:
+
+```bash
+node --test scripts/matchmaking.test.cjs
+```
 
 The camera is intentionally disabled; account endpoints are blocked in local
 guest mode. This first setup proves the local chess transport, not a complete
@@ -43,7 +60,13 @@ To verify the transport automatically once both services are running:
 docker compose --env-file deploy/local/.env -f deploy/local/compose.yml exec -T -e ORBITCHESS_SMOKE_WEB_URL=http://web:4200 movex node scripts/local-smoke.cjs
 ```
 
-This checks the homepage, guest-only auth, two independent test clients joining one room, and synchronized moves. It is not a browser/camera test.
+This checks the homepage, guest-only auth, two independent test clients joining one room, and synchronized moves. To test the new automatic matchmaking API and synchronize two moves through the same paired room:
+
+```bash
+docker compose --env-file deploy/local/.env -f deploy/local/compose.yml exec -T -e ORBITCHESS_SMOKE_WEB_URL=http://web:4200 movex node scripts/local-matchmaking-smoke.cjs
+```
+
+Neither script is a browser/camera test. Use the two independent browser profiles above for the actual UI.
 
 ## Stop without deleting your database
 

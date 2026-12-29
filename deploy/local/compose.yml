@@ -31,6 +31,7 @@ services:
       NEXT_PUBLIC_ENV: local-dev
       NEXT_PUBLIC_DEBUG_MODE: "false"
       NEXT_PUBLIC_CAMERA_ON: "false"
+      ORBITCHESS_LOCAL_MATCHMAKING: "true"
       NEXT_PUBLIC_MOVEX_ENDPOINT_URL: localhost:3333
       MOVEX_INTERNAL_ENDPOINT_URL: http://movex:3333
       NEXT_PUBLIC_SIGNALING_SERVER_HOST: localhost
