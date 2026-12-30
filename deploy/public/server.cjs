@@ -19,9 +19,9 @@ function makeServer({origin=prodOrigin,edge='local',lobby=createLobby(),now=Date
   if(![prodOrigin,'http://127.0.0.1:4300'].includes(origin))throw new Error('Invalid frontend origin.');
   if(!['local','cloudflare'].includes(edge))throw new Error('Invalid public ingress mode.');
   if(edge==='cloudflare'&&origin!==prodOrigin)throw new Error('Public ingress requires the production website.');
-  const ipRate=limiter(60_000,180,2048,now);
-  const preflightRate=limiter(60_000,240,2048,now);
-  const sessionRate=limiter(60_000,90,512,now);
+  const ipRate=limiter(60_000,360,2048,now);
+  const preflightRate=limiter(60_000,420,2048,now);
+  const sessionRate=limiter(60_000,150,512,now);
   const creationRate=limiter(60_000,8,2048,now);
   function ipOf(req,host){
     if(host===prodHost){
@@ -61,7 +61,7 @@ function makeServer({origin=prodOrigin,edge='local',lobby=createLobby(),now=Date
     if(!allow&&!localHealth){json(res,403,{error:'This website is not allowed.'});return;}
     if(!(req.method==='OPTIONS'?preflightRate:ipRate)(ip)){json(res,429,{error:'Too many requests. Try again shortly.'},allow);return;}
     if(req.method==='OPTIONS'){res.writeHead(204,cors);res.end();return;}
-    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true},allow);return;}
+    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true},allow);return;}
     if(req.method!=='POST'){json(res,405,{error:'Method not allowed.'},allow);return;}
     try{
       if(route==='/v1/health')throw new LobbyError('Method not allowed.',405);

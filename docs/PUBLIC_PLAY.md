@@ -86,7 +86,12 @@ mutual acceptance, expire on the recipient's next move, and can be declined or
 withdrawn. During the opponent's turn, queue one premove by selecting a piece and
 destination (promotion choice supported); replace or cancel it until the opponent
 moves. It is private to that player, validated on the resulting board, charged
-100 ms minimum and never executes after flag fall or a finished game. Separate
+100 ms minimum and never executes after flag fall or a finished game. When a
+queue request races the opponent’s move, the game ID and ply bind it to exactly
+that next legal position; stale or cross-game commands are rejected. Desktop
+click and mouse-drag work for legal moves and premoves; right-button dragging
+draws local arrows, right-clicking a single square circles it, and a left click
+clears them. These marks are not shared with opponents. Separate
 3+0 and 3+2 Blitz queues prevent mismatched clocks. Timeout is server-adjudicated, with a drawn timeout when the non-flagged
 side has only a king or the engine identifies insufficient material. The game is
 casual, not a comprehensive tournament rules adjudicator. A completed game can be
@@ -98,7 +103,12 @@ white/black grade counts and key moves, or reanalyze a position more deeply. Gra
 use an approximate logistic evaluation swing from the mover's perspective. A
 Brilliant candidate requires a best move with an engine-suggested material capture
 and maintained evaluation at adequate depth; it is not guaranteed or a clone of
-any proprietary scoring method. No analysis is persisted after leaving the game.
+any proprietary scoring method. No analysis is persisted after leaving the game. Download PGN directly from
+the result screen to save the original moves and result before leaving. In review,
+Up goes to the first position, Down to the last, Left/Right step through actual
+played moves. Explore alternative moves from any nonterminal position; play
+either side, optionally ask the local Stockfish worker to play its best move,
+undo or reset the hypothetical line. The original game and PGN never change.
 Source, matching NNUE and GPL license are served
 under /engine/ with pinned checksums. No additional CPU use on the Ubuntu lobby.
 
@@ -135,4 +145,4 @@ Cloudflare route, restart the tunnel, or rebuild the private video stack. Old
 cached clients are isolated into the legacy untimed queue; refresh to get all
 five formats. New clients do not silently enter the old untimed server. Existing four timed
 formats still work during a frontend-first rollout; the new 3+0 queue and premoves
-require the upgraded lobby. Health should advertise `blitz3` and `premove: true`.
+require the upgraded lobby. Health should advertise `blitz3`, `premove: true`, and `premoveRaceSafe: true`.
