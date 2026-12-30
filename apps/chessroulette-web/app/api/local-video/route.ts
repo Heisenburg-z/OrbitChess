@@ -70,7 +70,7 @@ async function getOpponent(roomId: string, userId: string): Promise<string | nul
 
 export async function POST(req: NextRequest) {
   if (!enabled()) return json({ error: 'Local video unavailable' }, 404);
-  if (!isPrivateTestOrigin(req.headers.get('origin'), process.env.ORBITCHESS_PHONE_ORIGIN)) return json({ error: 'Private test origin required' }, 403);
+  if (!isPrivateTestOrigin(req.headers.get('origin'), process.env.ORBITCHESS_PHONE_ORIGIN, process.env.ORBITCHESS_HOSTED_FRONTEND_ORIGIN)) return json({ error: 'Private test origin required' }, 403);
   if (Number(req.headers.get('content-length') || 0) > 32768) return json({ error: 'Request too large' }, 413);
   let body: Record<string, unknown> | null;
   try {

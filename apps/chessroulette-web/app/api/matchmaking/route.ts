@@ -61,7 +61,7 @@ async function expose(state: QueueStatus) {
 
 export async function POST(req: NextRequest) {
   if (!localEnabled()) return json({ error: 'Local matchmaking unavailable' }, 404);
-  if (!isPrivateTestOrigin(req.headers.get('origin'), process.env.ORBITCHESS_PHONE_ORIGIN)) return json({ error: 'Private test origin required' }, 403);
+  if (!isPrivateTestOrigin(req.headers.get('origin'), process.env.ORBITCHESS_PHONE_ORIGIN, process.env.ORBITCHESS_HOSTED_FRONTEND_ORIGIN)) return json({ error: 'Private test origin required' }, 403);
 
   const contentLength = Number(req.headers.get('content-length') || 0);
   if (contentLength > 2048) return json({ error: 'Request too large' }, 413);

@@ -1,31 +1,32 @@
-name: ci
+name: OrbitChess CI
 on:
-  workflow_call:
-
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        node-version: [18.x]
-        # See supported Node.js release schedule at https://nodejs.org/en/about/releases/
-
+    env:
+      CYPRESS_INSTALL_BINARY: '0'
+      NEXT_TELEMETRY_DISABLED: '1'
+      NX_DAEMON: 'false'
     steps:
-      - uses: actions/checkout@v3
-      - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v3
+      - uses: actions/checkout@v4
         with:
-          node-version: ${{ matrix.node-version }}
-
-      - name: Install Dependencies
-        run: yarn install
-
-      - name: Prisma Push
-        run: yarn prisma-push
-
-      - name: Tsc Check (Chessroulette)
-        run: yarn tsc-chessroulette
-
-      - name: Test
-        run: yarn test
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: corepack yarn@1.22.22 install --frozen-lockfile --non-interactive
+      - run: corepack yarn@1.22.22 prisma-push
+        env:
+          DATABASE_URL: file:/tmp/orbitchess-ci.db
+      - run: node scripts/patch-movex.cjs
+      - run: corepack yarn@1.22.22 tsc-web
+      - run: corepack yarn@1.22.22 tsc --noEmit -p apps/orbitchess-frontend/tsconfig.json
+      - run: corepack yarn@1.22.22 test --runInBand
+      - run: node --test scripts/{matchmaking,local-video,private-turn,mobile-layout,movex-sync,hosted-gateway}.test.cjs
+      - run: corepack yarn@1.22.22 vercel-build

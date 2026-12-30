@@ -1,5 +1,7 @@
 'use client';
 
+import { orbitApiUrl } from '@app/modules/LocalAccess/hostedClient';
+
 import { useEffect, useRef, useState } from 'react';
 import type { Signal, SignalStatus } from './signaling';
 
@@ -50,7 +52,7 @@ export function LocalVideoPanel({ roomId, userId }: { roomId: string; userId: st
   }
 
   async function command(session: Session, action: string, signal?: Signal): Promise<SignalStatus> {
-    const response = await fetch('/api/local-video', {
+    const response = await fetch(orbitApiUrl('/api/local-video'), {
       method: 'POST', cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action, roomId, userId, token: session.token,

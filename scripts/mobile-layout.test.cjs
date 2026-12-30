@@ -46,7 +46,9 @@ const { ResizableDesktopLayout, fitCompactBoard } = loadTSX('templates/Resizable
   },
 });
 
-const { LocalVideoPanel } = loadTSX('modules/LocalVideo/LocalVideoPanel.tsx');
+const { LocalVideoPanel } = loadTSX('modules/LocalVideo/LocalVideoPanel.tsx', {
+  '@app/modules/LocalAccess/hostedClient': { orbitApiUrl: path => path },
+});
 const mockBoard = ({ sizePx, rightSideSizePx }) => jsx('div', {
   'data-test-board': 'true',
   'data-board-size': sizePx,
