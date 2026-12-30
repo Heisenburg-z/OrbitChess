@@ -11,7 +11,7 @@ const other = side => side==='w'?'b':'w';
 
 /** Single-process, bounded casual guest lobby. Never trusts a client board,
  * player color, room ID, move legality, or result. No identities/media. */
-function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>randomInt(2)===0, maxSessions=128,maxRooms=48,maxRetainedRooms=maxRooms, maxQueue=64, queueMs=120_000, queueLeaseMs=10_000, disconnectMs=90_000, sessionMs=30*60_000, retentionMs=5*60_000, gameMs=2*60*60_000, readyMs=20_000, drawCooldownMs=20_000}={}){
+function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>randomInt(2)===0, maxSessions=128,maxRooms=48,maxRetainedRooms=maxRooms, maxQueue=64, queueMs=120_000, queueLeaseMs=10_000, disconnectMs=90_000, sessionMs=30*60_000, retentionMs=5*60_000, gameMs=2*60*60_000, readyMs=20_000, drawCooldownMs=20_000,queueFriendly=false}={}){
   const sessions=new Map(), games=new Map(), queue=new Map(), accountSessions=new Map();
   let finishOrder=0;
   if(!Number.isInteger(maxRetainedRooms)||maxRetainedRooms<1)throw new Error("maxRetainedRooms must be positive.");
@@ -93,7 +93,7 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
           const [b]=candidates.splice(index,1),sb=sessions.get(b);
           if(!sa||!sb||sa.gameId||sb.gameId){queue.delete(a);queue.delete(b);continue;}
           if(registered&&sa.accountId===sb.accountId){queue.delete(b);continue;}
-          try{createPairedGame(a,b,format,false);}catch{break; /* preserve queue if storage unavailable */}
+          try{createPairedGame(a,b,format,queueFriendly);}catch{break; /* preserve queue if storage unavailable */}
         }
       }
     }

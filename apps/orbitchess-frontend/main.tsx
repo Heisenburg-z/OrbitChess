@@ -13,6 +13,7 @@ import { usePathname, useSearchParams } from './navigation';
 import Link from './link';
 import { checkPrivateServer, reachabilityError } from './privateAccess';
 import { normalizePrivateAddress } from '@app/modules/LocalAccess/origin';
+import { VideoChess } from './public/VideoChess';
 import { BotArenaPage } from './public/BotArenaPage';
 import { BotGame } from './public/BotGame';
 import { readPractice } from './public/practicePosition';
@@ -74,6 +75,7 @@ function App() {
     try { sessionStorage.removeItem(key); } catch {}
     setBackend(''); setDraft(''); setVerified(false); setError(''); setFallback('');
   }
+  if(path==='/video')return <VideoChess/>;
   if(path==='/arena')return <BotArenaPage/>;
   if(path==='/puzzles')return <PuzzlesPage/>;
   if(path==='/account')return <AccountPage/>;

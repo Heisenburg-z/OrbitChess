@@ -16,6 +16,7 @@ export function HomeLobby({format,onFormat,publicAvailable,publicReady,privateOp
        <a href="/" className="lobby-nav active" aria-current="page"><span aria-hidden="true">▦</span>Lobby</a>
        <Link href="/account" className="lobby-nav"><span aria-hidden="true">♛</span>Ranked chess</Link>
        <Link href="/bots" className="lobby-nav"><span aria-hidden="true">♞</span>Practice bots</Link>
+       <Link href="/video" className="lobby-nav"><span aria-hidden="true">◉</span>Video chess</Link>
        <Link href="/arena" className="lobby-nav"><span aria-hidden="true">♘</span>Bot Arena</Link>
        <Link href="/puzzles" className="lobby-nav"><span aria-hidden="true">✦</span>Puzzles</Link>
        <a href="#private-testing" className="lobby-nav" onClick={()=>onPrivateToggle(true)}><span aria-hidden="true">⚙</span>Private testing</a>
@@ -48,13 +49,14 @@ export function HomeLobby({format,onFormat,publicAvailable,publicReady,privateOp
            <div className="lobby-action-grid">
              <Link href="/account" className="lobby-card lobby-action"><div className="lobby-action-icon gold" aria-hidden="true">♛</div><div><h2>Ranked chess</h2><p>Earn Elo and save your games.</p><span>Player dashboard →</span></div></Link>
              <Link href="/bots" className="lobby-card lobby-action"><div className="lobby-action-icon mint" aria-hidden="true">♞</div><div><h2>Practice bots</h2><p>Five Stockfish difficulty levels.</p><span>Play the computer →</span></div></Link>
+             <Link href="/video" className="lobby-card lobby-action"><div className="lobby-action-icon mint" aria-hidden="true">◉</div><div><h2>Video chess</h2><p>Face your opponent in the invited adult pilot.</p><span>Camera &amp; microphone →</span></div></Link>
              <Link href="/arena" className="lobby-card lobby-action lobby-arena-card"><div className="lobby-action-icon mint" aria-hidden="true">♘</div><div><h2>Bot Arena</h2><p>Register your own engine and compete.</p><span>Developer lab →</span></div></Link>
            </div>
          </div>
          <DailyPuzzleCard/>
        </div>
        <section className="lobby-card lobby-project" id="private-testing">
-         <div><div className="lobby-kicker">DEVORBIT COMMUNITY</div><h2>Help shape OrbitChess.</h2><p>Open-source chess, built together. Public social chess with cameras and microphones is planned; private social chess remains in testing.</p></div>
+         <div><div className="lobby-kicker">DEVORBIT COMMUNITY</div><h2>Help shape OrbitChess.</h2><p>Open-source chess, built together. Camera and microphone chess is an invited adult pilot; public stranger video remains planned.</p></div>
          <details open={privateOpen} onToggle={e=>onPrivateToggle(e.currentTarget.open)}>
            <summary>Private server access</summary>
            <div className="hosted-access">{privateTools}</div>
