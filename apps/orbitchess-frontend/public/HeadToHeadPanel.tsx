@@ -17,7 +17,7 @@ export function HeadToHeadPanel({handle,against,token}:{handle:string;against?:s
  return <section className="account-panel social-history head-to-head"><div className="account-history-heading"><div><p className="orbit-eyebrow">PLAYER MATCHUP</p><h2>Head-to-head</h2><p>{against?'Compare two players’ shared games.':'Your public games against this player.'}</p></div><button className="orbit-cta" type="button" disabled={busy} onClick={()=>void load(offset)}>Refresh</button></div>
   {busy&&<p role="status" className="account-empty">Loading shared history…</p>}
   {error&&<p role="alert" className="public-message public-error">{error}</p>}
-  {data&&!data.available&&<p className="account-empty">Head-to-head history is unavailable. Both players must enable public profiles and public game history. <Link href="/dashboard">Privacy settings</Link></p>}
+  {data&&!data.available&&<p className="account-empty">Head-to-head history is unavailable. Both players must enable public profiles and public game history. <Link href="/dashboard?tab=privacy">Privacy settings</Link></p>}
   {data?.available&&<><div className="head-matchup"><strong><PlayerName handle={data.players[0]}/></strong><span>VS</span><strong><PlayerName handle={data.players[1]}/></strong></div>
    <div className="head-stats"><div><strong>{data.stats.wins}</strong><small>{data.players[0]} wins</small></div><div><strong>{data.stats.draws}</strong><small>Draws</small></div><div><strong>{data.stats.losses}</strong><small>{data.players[1]} wins</small></div></div>
    <p>{data.stats.played} shared completed games · Rated and friendly results included. Private games are not counted.</p>

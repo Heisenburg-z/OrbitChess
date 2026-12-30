@@ -46,3 +46,24 @@ test('section query survives direct links, invalid values fall back, and navigat
  state.select('overview');assert.deepEqual(pushed,['/dashboard?tab=overview']);
  query='tab=unknown';state=useHubSection('/dashboard',tabs,'overview');assert.equal(state.active,'overview');
 });
+test('privacy links on profile, empty directory and head-to-head open the Privacy section',()=>{
+ const expected={
+  'PlayerDirectory.tsx':['Manage privacy settings','Dashboard → Privacy settings'],
+  'HeadToHeadPanel.tsx':['Privacy settings'],
+ };
+ for(const [file,labels] of Object.entries(expected)){
+  const src=fs.readFileSync(path.join(__dirname,'../apps/orbitchess-frontend/public',file),'utf8');
+  const ast=ts.createSourceFile(file,src,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),found=new Map();
+  const walk=node=>{
+   if(ts.isJsxElement(node)&&node.openingElement.tagName.getText(ast)==='Link'){
+    const label=node.children.filter(ts.isJsxText).map(child=>child.getText(ast)).join('').trim();
+    const href=node.openingElement.attributes.properties.find(attr=>ts.isJsxAttribute(attr)&&attr.name.getText(ast)==='href');
+    if(href&&href.initializer&&ts.isStringLiteral(href.initializer))found.set(label,href.initializer.text);
+   }
+   ts.forEachChild(node,walk);
+  };
+  walk(ast);
+  for(const label of labels)assert.equal(found.get(label),'/dashboard?tab=privacy',file+': '+label);
+  if(file==='PlayerDirectory.tsx')assert.equal(found.get('Open dashboard'),'/dashboard');
+ }
+});
