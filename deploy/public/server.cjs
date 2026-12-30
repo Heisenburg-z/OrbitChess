@@ -1,10 +1,10 @@
 'use strict';
 const http=require('node:http');
 const net=require('node:net');
-const {createLobby,LobbyError,tokenPattern,keyOf}=require('./lobby.cjs');
+const {createLobby,LobbyError,tokenPattern,keyOf,FORMATS}=require('./lobby.cjs');
 const prodOrigin='https://chess.devorbit.co.za';
 const prodHost='chess-api.devorbit.co.za';
-const routes=new Set(['/v1/health','/v1/session','/v1/status','/v1/join','/v1/cancel','/v1/move','/v1/resign']);
+const routes=new Set(['/v1/health','/v1/session','/v1/status','/v1/join','/v1/cancel','/v1/move','/v1/resign','/v1/ready','/v1/draw']);
 function limiter(windowMs,limit,maxKeys=2048,now=Date.now){
   const map=new Map();
   return key=>{
@@ -61,7 +61,7 @@ function makeServer({origin=prodOrigin,edge='local',lobby=createLobby(),now=Date
     if(!allow&&!localHealth){json(res,403,{error:'This website is not allowed.'});return;}
     if(!(req.method==='OPTIONS'?preflightRate:ipRate)(ip)){json(res,429,{error:'Too many requests. Try again shortly.'},allow);return;}
     if(req.method==='OPTIONS'){res.writeHead(204,cors);res.end();return;}
-    if(health){json(res,200,{publicPlay:true,version:1},allow);return;}
+    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true},allow);return;}
     if(req.method!=='POST'){json(res,405,{error:'Method not allowed.'},allow);return;}
     try{
       if(route==='/v1/health')throw new LobbyError('Method not allowed.',405);

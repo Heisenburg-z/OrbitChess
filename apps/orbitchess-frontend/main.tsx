@@ -14,7 +14,7 @@ import Link from './link';
 import { checkPrivateServer, reachabilityError } from './privateAccess';
 import { normalizePrivateAddress } from '@app/modules/LocalAccess/origin';
 import { PublicGame } from './public/PublicGame';
-import { checkPublicHealth, publicApi } from './public/publicClient';
+import { checkPublicHealth, publicApi, parseFormat, timeFormats, type TimeFormat } from './public/publicClient';
 
 const key = 'orbit-private-backend';
 const meetupParams = {activity:'meetup'} as const;
@@ -34,6 +34,7 @@ function App() {
   const [fallback, setFallback] = useState('');
   const pending = useRef(false);
   const [publicReady,setPublicReady]=useState(false);
+  const [timeFormat,setTimeFormat]=useState<TimeFormat>('rapid');
   useEffect(()=>{if(!publicApi||path!=='/')return;let active=true;const check=()=>void checkPublicHealth().then(ok=>{if(active)setPublicReady(ok)});check();const timer=setInterval(check,30000);return()=>{active=false;clearInterval(timer);};},[path]);
   async function connect(e: React.FormEvent) {
     e.preventDefault();
@@ -64,7 +65,7 @@ function App() {
     try { sessionStorage.removeItem(key); } catch {}
     setBackend(''); setDraft(''); setVerified(false); setError(''); setFallback('');
   }
-  if(path==='/play')return <PublicGame/>;
+  if(path==='/play')return <PublicGame requestedFormat={parseFormat(params.get('format'))}/>;
   const room = path.match(/^\/room\/a\/meetup\/([a-z0-9_-]{1,100})$/i);
   const join = path.match(/^\/room\/join\/([a-z0-9_-]{1,100})$/i);
   if (backend && (path === '/room/find' || path === '/room/new' || room || join)) {
@@ -81,9 +82,9 @@ function App() {
     <Header showOnboarding />
     <MainHomeSection hostedAccess={
       <div className="orbit-home__actions hosted-access">
-        <p className="hosted-status" role="status">{backend ? (verified ? 'Private server reached. Ready to connect to a game.' : 'Private tester mode') : publicApi ? (publicReady?'Online chess is ready. Find another player.':'Public chess server not connected yet.') : 'Public multiplayer is in preparation.'}</p>
+        <p className="hosted-status" role="status">{backend ? (verified ? 'Private server reached. Ready to connect to a game.' : 'Private tester mode') : publicApi ? (publicReady?'Online chess is ready. Choose your time format.':'Timed chess server is offline or updating.') : 'Public multiplayer is in preparation.'}</p>
         {path !== '/' && !backend && <p className="orbit-home__note">Configure your authorized private server to open a room.</p>}
-        {path==='/'&&publicApi&&<div className="public-home-action"><Link className="orbit-cta orbit-cta--primary" href="/play">Play online</Link><span className="public-home-label">Casual chess · no sign-in or private link</span></div>}
+        {path==='/'&&publicApi&&<><div className="public-formats" role="group" aria-label="Time format">{(Object.entries(timeFormats) as [TimeFormat,(typeof timeFormats)[TimeFormat]][]).map(([id,format])=><button key={id} type="button" aria-pressed={timeFormat===id} onClick={()=>setTimeFormat(id)}><strong>{format.label}</strong><span>{format.time}</span></button>)}</div><div className="public-home-action"><Link className="orbit-cta orbit-cta--primary" href={'/play?format='+timeFormat}>Play online</Link><span className="public-home-label">Timed casual chess · no sign-in</span></div></>}
         {backend ? <div>
           <Link className="orbit-cta orbit-cta--primary" href="/room/find">Connect</Link>
           <Link className="orbit-cta" href="/room/new?activity=meetup&star=1">Private match</Link>

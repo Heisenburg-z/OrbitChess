@@ -1,0 +1,1 @@
+{"name":"orbitchess-postgame-engine","version":"0.1.0","private":true,"dependencies":{"stockfish":"19.0.2"}}

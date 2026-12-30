@@ -68,3 +68,6 @@ apps/chessroulette-web/prisma/orbitchess-local.db*
 # Independent public chess tunnel credentials (never commit)
 deploy/public/.secrets/
 deploy/public/.env.tunnel
+
+# Optional local cache for verified corresponding Stockfish source downloads
+deploy/analysis/source/

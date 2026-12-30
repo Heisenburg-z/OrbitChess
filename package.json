@@ -15,7 +15,7 @@
     "add-movex": "yarn add movex movex-core-util movex-react; yarn add --dev movex-service",
     "start:client": "npx nx serve chessroulette-web --skip-nx-cache",
     "start:movex": "npx movex dev --path ./apps/chessroulette-web/movex.config.ts",
-    "vercel-build": "node scripts/patch-movex.cjs && node scripts/build-hosted-frontend.cjs"
+    "vercel-build": "node scripts/patch-movex.cjs && npm ci --prefix deploy/analysis --no-audit --no-fund && node scripts/build-hosted-frontend.cjs"
   },
   "private": true,
   "dependencies": {
