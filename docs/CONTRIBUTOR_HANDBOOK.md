@@ -24,7 +24,7 @@ OrbitChess is a chess-first browser experience, built as an open-source DevOrbit
 | Review | Review finished games, move grades, evaluation bar/graph, replay, local variations and PGN export. |
 | Private social chess | Trusted two-device test of chess with optional cameras/microphones. Private Tailscale access only. |
 | Public social chess | Future feature; not enabled on the public lobby. |
-| Bot Arena | Future standalone competition for external engines; not the same as practice bots. |
+| Bot Arena | Optional, disabled-by-default unrated pilot for external engines; see [Bot Arena API](bot-arena.md). Not the same as practice bots. |
 
 The roadmap includes richer per-game analysis statistics, account recovery and Google account linking, player dashboards and friends, a privacy-controlled player directory, and replay of shared games. These extend the existing experience rather than replacing account IDs, match records or Elo.
 

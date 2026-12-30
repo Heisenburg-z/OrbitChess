@@ -16,6 +16,7 @@ export function HomeLobby({format,onFormat,publicAvailable,publicReady,privateOp
        <a href="/" className="lobby-nav active" aria-current="page"><span aria-hidden="true">▦</span>Lobby</a>
        <Link href="/account" className="lobby-nav"><span aria-hidden="true">♛</span>Ranked chess</Link>
        <Link href="/bots" className="lobby-nav"><span aria-hidden="true">♞</span>Practice bots</Link>
+       <Link href="/arena" className="lobby-nav"><span aria-hidden="true">♘</span>Bot Arena</Link>
        <Link href="/puzzles" className="lobby-nav"><span aria-hidden="true">✦</span>Puzzles</Link>
        <a href="#private-testing" className="lobby-nav" onClick={()=>onPrivateToggle(true)}><span aria-hidden="true">⚙</span>Private testing</a>
        <span className="lobby-nav-label">COMMUNITY</span>
@@ -47,6 +48,7 @@ export function HomeLobby({format,onFormat,publicAvailable,publicReady,privateOp
            <div className="lobby-action-grid">
              <Link href="/account" className="lobby-card lobby-action"><div className="lobby-action-icon gold" aria-hidden="true">♛</div><div><h2>Ranked chess</h2><p>Earn Elo and save your games.</p><span>Player dashboard →</span></div></Link>
              <Link href="/bots" className="lobby-card lobby-action"><div className="lobby-action-icon mint" aria-hidden="true">♞</div><div><h2>Practice bots</h2><p>Five Stockfish difficulty levels.</p><span>Play the computer →</span></div></Link>
+             <Link href="/arena" className="lobby-card lobby-action lobby-arena-card"><div className="lobby-action-icon mint" aria-hidden="true">♘</div><div><h2>Bot Arena</h2><p>Register your own engine and compete.</p><span>Developer lab →</span></div></Link>
            </div>
          </div>
          <DailyPuzzleCard/>

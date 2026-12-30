@@ -45,3 +45,9 @@ test('network errors and invalid responses show recovery feedback', async () => 
 test('unreachable server times out with the same recovery feedback', async () => {
   await assert.rejects(checkPrivateServer(origin,async (_url,{signal})=>new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true})),10),{message:reachabilityError});
 });
+
+test('hosted Bot Arena deep links resolve to the SPA on direct load and refresh', () => {
+  const manifest = require('../vercel.json');
+  const arena = manifest.rewrites.filter(rule => rule.source === '/arena');
+  assert.deepEqual(arena, [{source:'/arena',destination:'/index.html'}]);
+});

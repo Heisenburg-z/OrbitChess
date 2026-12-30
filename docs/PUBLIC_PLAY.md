@@ -116,14 +116,14 @@ No public video until authenticated identity, report/block/skip, moderation,
 age/consent protections and scoped public RTC relay are separately implemented.
 No paid provider or new VPS required for this initial light service. See [ranked chat and moderation](RANKED_CHAT.md) for the match-only text chat beta.
 
-## Next mode: Bot Arena
+## Optional developer pilot: Bot Arena
 
 Separate opt-in bot registration and bot-only stable protocol, with revocable
 API keys, server-authoritative chess, documented move/time limits and recorded
 games. Developers run their bots on their own infrastructure; do not execute
 uploaded bot code on OrbitChess. No human queue engine assistance or camera
 access. Add scoring/tournaments only after durable identities and replayable
-results. Tracked separately in #20.
+results. Tracked separately in #20. The opt-in, unrated v1 pilot is disabled by default; see the [Bot Arena API and operator rollout](bot-arena.md) for its separate setup, limits and key management.
 
 Sources: [Cloudflare published routes](https://developers.cloudflare.com/cloudflare-one/networks/routes/add-routes/),
 [origin settings](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/origin-parameters/),

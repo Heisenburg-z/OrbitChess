@@ -8,6 +8,7 @@ services:
       ORBIT_PUBLIC_FRONTEND_ORIGIN: https://chess.devorbit.co.za
       ORBIT_PUBLIC_EDGE: cloudflare
       ORBIT_ACCOUNTS_DB: /data/accounts.sqlite
+      ORBIT_BOT_ARENA: "${ORBIT_BOT_ARENA:-0}"
     volumes:
       - account-data:/data
     restart: unless-stopped

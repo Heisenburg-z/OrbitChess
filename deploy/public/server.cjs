@@ -5,6 +5,8 @@ const {createLobby,LobbyError,tokenPattern,keyOf,FORMATS}=require('./lobby.cjs')
 const prodOrigin='https://chess.devorbit.co.za';
 const prodHost='chess-api.devorbit.co.za';
 const routes=new Set(['/v1/health','/v1/session','/v1/status','/v1/join','/v1/cancel','/v1/move','/v1/resign','/v1/ready','/v1/draw','/v1/premove','/v1/account/register','/v1/account/login','/v1/account/logout','/v1/account/profile','/v1/account/history','/v1/account/game','/v1/account/verify','/v1/account/resend','/v1/chat','/v1/account/unblock','/v1/account/reset-request','/v1/account/reset-password','/v1/account/google-start','/v1/account/google-finish','/v1/players/search','/v1/players/leaderboard','/v1/players/head-to-head','/v1/players/profile','/v1/players/game','/v1/social/dashboard','/v1/social/privacy','/v1/social/friend','/v1/social/challenge']);
+const botOwnerRoutes=new Set(['list','register','rotate','revoke','history','pgn'].map(action=>'/v1/arena/owner/'+action));
+const botEngineRoutes=new Set(['status','join','cancel','move'].map(action=>'/v1/arena/engine/'+action));
 function limiter(windowMs,limit,maxKeys=2048,now=Date.now){
   const map=new Map();
   return key=>{
@@ -22,6 +24,17 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
   const ipRate=limiter(60_000,360,2048,now);
   const preflightRate=limiter(60_000,420,2048,now);
   const sessionRate=limiter(60_000,150,512,now);
+  // Credential lookup is deliberately before admission to any shared Arena
+  // bucket. Exhausting the anonymous or non-game budget must not forfeit a
+  // legitimate bot's timed game. Every lane has its own bounded rate map.
+  const arenaAnonymousIpRate=limiter(60_000,360,2048,now),arenaAnonymousGlobalRate=limiter(60_000,3000,1,now);
+  const arenaPreflightIpRate=limiter(60_000,420,2048,now),arenaPreflightGlobalRate=limiter(60_000,3000,1,now);
+  const arenaControlIpRate=limiter(60_000,360,2048,now),arenaControlGlobalRate=limiter(60_000,3000,1,now);
+  const arenaOwnerRate=limiter(60_000,120,512,now),arenaCreationRate=limiter(60_000,8,2048,now);
+  const arenaBotControlRate=limiter(60_000,30,512,now);
+  const arenaBotStatusRate=limiter(60_000,120,512,now),arenaBotMoveRate=limiter(60_000,240,512,now);
+  const arenaAnonymousAllowed=ip=>arenaAnonymousIpRate(ip)&&arenaAnonymousGlobalRate('anonymous');
+  const arenaControlAllowed=ip=>arenaControlIpRate(ip)&&arenaControlGlobalRate('control');
   const creationRate=limiter(60_000,8,2048,now);
   const credentialRate=limiter(60_000,8,2048,now),handleRate=limiter(60_000,8,2048,now);
   function ipOf(req,host){
@@ -55,14 +68,21 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
     const ip=ipOf(req,host);
     if(!ip){json(res,403,{error:'Unknown ingress.'},allow);return;}
     const route=req.url;
-    if(!routes.has(route)){json(res,404,{error:'Not found.'},allow);return;}
+    if(!routes.has(route)&&!botOwnerRoutes.has(route)&&!botEngineRoutes.has(route)){json(res,404,{error:'Not found.'},allow);return;}
     // Local no-Origin health is for the operator's loopback curl only.
     const health=route==='/v1/health'&&req.method==='GET';
     const localHealth=health&&!req.headers.origin&&host!==prodHost;
-    if(!allow&&!localHealth){json(res,403,{error:'This website is not allowed.'});return;}
-    if(!(req.method==='OPTIONS'?preflightRate:ipRate)(ip)){json(res,429,{error:'Too many requests. Try again shortly.'},allow);return;}
-    if(req.method==='OPTIONS'){res.writeHead(204,cors);res.end();return;}
-    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true,gameIdRequired:true,accounts:!!accounts,ranked:!!accounts,social:false,rankedChat:!!accounts?.safety,playerDirectory:!!accounts?.social,leaderboards:!!accounts?.social,headToHead:!!accounts?.social,playerFriends:!!accounts?.social,emailVerification:true,mailConfigured:!!accounts?.mailConfigured,passwordRecovery:!!accounts?.authSecurity?.passwordRecovery,emailLogin:!!accounts,signupPublicProfiles:!!accounts,googleSignIn:!!accounts?.authSecurity?.googleConfigured},allow);return;}
+    const engine=botEngineRoutes.has(route),arenaRoute=engine||botOwnerRoutes.has(route);
+    // Only machine endpoints accept no Origin. Human endpoints retain the exact
+    // existing origin restriction. Engine keys cannot be used as human tokens.
+    if(engine&&req.headers.origin!==undefined){json(res,403,{error:'Use a server-side bot client.'});return;}
+    if(!allow&&!localHealth&&!engine){json(res,403,{error:'This website is not allowed.'});return;}
+    // Arena POST admission occurs after authentication below. OPTIONS and
+    // incorrect methods cannot borrow any authenticated or human capacity.
+    const withinRate=arenaRoute?(req.method==='POST'||(req.method==='OPTIONS'&&!engine?arenaPreflightIpRate(ip)&&arenaPreflightGlobalRate('preflight'):arenaAnonymousAllowed(ip))):(req.method==='OPTIONS'?preflightRate:ipRate)(ip);
+    if(!withinRate){json(res,429,{error:'Too many requests. Try again shortly.'},allow);return;}
+    if(req.method==='OPTIONS'&&!engine){res.writeHead(204,cors);res.end();return;}
+    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true,gameIdRequired:true,accounts:!!accounts,ranked:!!accounts,social:false,rankedChat:!!accounts?.safety,playerDirectory:!!accounts?.social,leaderboards:!!accounts?.social,headToHead:!!accounts?.social,botArena:!!accounts?.botArena,playerFriends:!!accounts?.social,emailVerification:true,mailConfigured:!!accounts?.mailConfigured,passwordRecovery:!!accounts?.authSecurity?.passwordRecovery,emailLogin:!!accounts,signupPublicProfiles:!!accounts,googleSignIn:!!accounts?.authSecurity?.googleConfigured},allow);return;}
     if(req.method!=='POST'){json(res,405,{error:'Method not allowed.'},allow);return;}
     try{
       if(route==='/v1/health')throw new LobbyError('Method not allowed.',405);
@@ -71,6 +91,32 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
         await parse(req);json(res,200,lobby.createSession(),allow);return;
       }
       const header=req.headers.authorization||'',token=header.startsWith('Bearer ')?header.slice(7):'';
+      if(arenaRoute){
+        const arena=accounts?.botArena;
+        if(!arena){
+          if(!arenaAnonymousAllowed(ip))throw new LobbyError('Arena request limit reached.',429);
+          throw new LobbyError('Bot Arena pilot is not enabled.',503);
+        }
+        const action=route.split('/').pop();
+        const identity=engine?arena.auth(token):accounts.authenticate(token);
+        if(!identity){
+          if(!arenaAnonymousAllowed(ip))throw new LobbyError('Arena request limit reached.',429);
+          throw new LobbyError(engine?'Invalid bot key.':'Sign in again.',401);
+        }
+        // Move and status traffic have separate per-bot budgets, with no
+        // shared IP/global gate: another bot, an owner, or even this bot's
+        // polling cannot use its reserved move capacity. Authentication and
+        // the normal body/game/turn/legal-move checks still apply.
+        const admitted=engine&&action==='move'?arenaBotMoveRate(identity):
+          engine&&action==='status'?arenaBotStatusRate(identity):
+          arenaControlAllowed(ip)&&(engine?arenaBotControlRate(identity):arenaOwnerRate(identity));
+        if(!admitted)throw new LobbyError('Arena request limit reached.',429);
+        if(!engine&&['register','rotate','revoke'].includes(action)&&!arenaCreationRate(ip))throw new LobbyError('Try again in a minute.',429);
+        const body=await parse(req);
+        // A key can be rotated while an HTTP body is arriving.
+        if((engine?arena.auth(token):accounts.authenticate(token))!==identity)throw new LobbyError('Credential expired.',401);
+        json(res,200,engine?arena.command(identity,action,body):arena.manage(identity,action,body),allow);return;
+      }
       if(route.startsWith('/v1/players/')||route.startsWith('/v1/social/')){
         if(!accounts?.social)throw new LobbyError('Player services are still updating.',503);
         const accountId=token?accounts.authenticate(token):null;
@@ -156,7 +202,7 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
     }
   });
   server.requestTimeout=10_000;server.headersTimeout=5_000;server.keepAliveTimeout=4_000;server.maxHeadersCount=30;server.maxConnections=192;
-  const timer=setInterval(()=>lobby.sweep(),5000);timer.unref();
+  const timer=setInterval(()=>{lobby.sweep();try{accounts?.botArena?.sweep();}catch{/* arena storage must not interrupt human play */}},5000);timer.unref();
   server.on('close',()=>clearInterval(timer));
   return server;
 }
@@ -166,7 +212,7 @@ if(require.main===module){
   // Container is unprivileged. Compose publishes only to the host loopback.
   let accounts=null;
   if(process.env.ORBIT_ACCOUNTS_DB){
-    try{process.umask(0o077);const mail=require('./mail.cjs'),sender=mail.loadMailer();accounts=require('./accounts.cjs').openAccounts(process.env.ORBIT_ACCOUNTS_DB,{sendVerificationMail:sender?sender.send:null,sendResetMail:sender?sender.sendReset:null,google:require('./google-auth.cjs').loadGoogle(),verificationKey:mail.loadVerificationKey()});}
+    try{process.umask(0o077);const mail=require('./mail.cjs'),sender=mail.loadMailer();accounts=require('./accounts.cjs').openAccounts(process.env.ORBIT_ACCOUNTS_DB,{sendVerificationMail:sender?sender.send:null,sendResetMail:sender?sender.sendReset:null,google:require('./google-auth.cjs').loadGoogle(),verificationKey:mail.loadVerificationKey(),botArenaEnabled:process.env.ORBIT_BOT_ARENA==='1'});}
     catch(e){console.error('OrbitChess accounts unavailable; guest lobby remains active.',e.message);}
   }
   const server=makeServer({origin,edge,accounts});if(accounts)server.on('close',()=>accounts.close());server.listen(4290,'0.0.0.0',()=>console.log('OrbitChess public casual game service listening on port 4290; host publication must stay loopback.'));
