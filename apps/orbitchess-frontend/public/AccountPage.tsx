@@ -1,10 +1,10 @@
 import React,{useEffect,useRef,useState} from 'react';
 import Link from '../link';
+import {SavedMatchRow} from './PlayerLinks';
 import {GoogleAction,PasswordRecovery,completeGoogleCallback} from './AuthExtras';
 import {accountUnblock,accountCapability,accountRegister,accountLogin,accountProfile,accountHistory,accountLogout,accountVerify,accountResend,readAccountToken,saveAccountToken,readPendingVerification,savePendingVerification,PublicError,timeFormats,formatName,type PlayerProfile,type PendingVerification,type VerifiedAccount,type SavedGame,type TimeFormat} from './publicClient';
 
 const categoryNames={bullet:'Bullet',blitz:'Blitz',rapid:'Rapid',classical:'Classical'} as const;
-function gameOutcome(g:SavedGame){return (g.status==='aborted'||['not-ready','time-limit','move-limit'].includes(g.reason)||g.reason==='disconnected'&&g.winner===null)?'Aborted':g.winner===null?'Draw':g.winner===g.color?'Won':'Lost';}
 export function AccountPage(){
  const [profile,setProfile]=useState<PlayerProfile|null>(null),[games,setGames]=useState<SavedGame[]>([]),[nextOffset,setNextOffset]=useState<number|null>(null);
  const [available,setAvailable]=useState<boolean|null>(null),[mailConfigured,setMailConfigured]=useState(false),[pending,setPending]=useState<PendingVerification|null>(readPendingVerification),[email,setEmail]=useState(''),[code,setCode]=useState(''),[registering,setRegistering]=useState(false),[handle,setHandle]=useState(''),[password,setPassword]=useState('');
@@ -82,7 +82,7 @@ export function AccountPage(){
     {profile.blockedPlayers!==undefined&&<section className="account-panel account-blocks"><h2>Blocked players</h2><p>Blocked players cannot message you or be matched with you.</p>{profile.chatSuspended&&<p className="account-hint">Your chat access is suspended. Chess remains available.</p>}{profile.blockedPlayers.length?<ul>{profile.blockedPlayers.map(name=><li key={name}><strong>{name}</strong><button className="orbit-cta" disabled={busy} onClick={()=>{setBusy(true);setError('');void accountUnblock(token.current,name).then(result=>setProfile(old=>old?{...old,blockedPlayers:result.blockedPlayers}:old)).catch(report).finally(()=>setBusy(false));}}>Unblock</button></li>)}</ul>:<p className="account-empty">No blocked players.</p>}</section>}
     {googleAvailable&&<section className="account-panel"><h2>Account security</h2>{profile.googleLinked?<p>Google account linked. You can use Google or your OrbitChess password to sign in.</p>:<><p>Link your Google account using the same verified email address. Your username, ratings and game history stay unchanged.</p><GoogleAction intent="link" token={token.current} disabled={busy} onError={report}/></>}</section>}
     <section className="account-panel account-history"><div className="account-history-heading"><div><h2>Game history</h2><p>Review a saved match and analyze it with Stockfish anytime.</p></div><button className="orbit-cta" disabled={busy} onClick={()=>{setBusy(true);void load(token.current).catch(report).finally(()=>setBusy(false));}}>Refresh</button></div>
-     {games.length?<div className="account-game-list">{games.map(g=><Link className="account-game" href={'/review?id='+encodeURIComponent(g.id)} key={g.id}><span><strong>{g.opponent}</strong><small>{formatName(g.format)} · {g.plies} plies · {new Date(g.endedAt).toLocaleDateString()}</small></span><span><strong className={gameOutcome(g)==='Won'?'win':gameOutcome(g)==='Lost'?'loss':''}>{gameOutcome(g)}</strong><small>{g.ratingChange===null?'Unrated':(g.ratingChange>=0?'+':'')+g.ratingChange+' Elo'}</small></span><span aria-hidden="true">›</span></Link>)}</div>:<p className="account-empty">No saved games yet. Start a ranked match to build your history.</p>}
+     {games.length?<div className="account-game-list">{games.map(g=><SavedMatchRow key={g.id} game={g}/>)}</div>:<p className="account-empty">No saved games yet. Start a ranked match to build your history.</p>}
      {nextOffset!==null&&<button className="orbit-cta" onClick={()=>void next()} disabled={busy}>Load more</button>}
     </section>
    </>}

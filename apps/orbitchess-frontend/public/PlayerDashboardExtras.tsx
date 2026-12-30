@@ -1,10 +1,11 @@
 import React,{useEffect,useRef,useState} from 'react';
 import Link from '../link';
 import {useRouter} from '../navigation';
-import {formatName,readAccountToken,type Rating,type SavedGame} from './publicClient';
+import {formatName,readAccountToken,type Rating} from './publicClient';
 import {playerDashboard,privacySave,friendAction,challengeAction,type Dashboard,type Privacy,type RatingPoint,type Friend,type Challenge} from './socialClient';
 import {SocialHeader,Presence,RatingTiles,ChallengeForm} from './PlayerDirectory';
 import './social.css';
+import {SavedMatchRow} from './PlayerLinks';
 
 function ProgressChart({points}:{points:RatingPoint[]}){
  if(!points.length)return <p className="account-empty">Rating progression appears after your first rated match.</p>;
@@ -12,7 +13,6 @@ function ProgressChart({points}:{points:RatingPoint[]}){
  const y=(n:number)=>92-(n-min)/(max-min)*84,x=(i:number)=>points.length===1?150:12+276*i/(points.length-1),line=points.map((p,i)=>x(i)+','+y(p.rating)).join(' ');
  return <><svg className="social-chart" viewBox="0 0 300 105" role="img" aria-label={'Rating progression from '+points[0].rating+' to '+points[points.length-1].rating}><line x1="12" y1="50" x2="288" y2="50" stroke="#436052" strokeDasharray="4 4"/><polyline points={line} fill="none" stroke="#7ce2a8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/><circle cx={x(points.length-1)} cy={y(points[points.length-1].rating)} r="4" fill="#b5f4cb"/></svg><div className="social-chart-labels"><span>Start: {points[0].rating}</span><span>Latest: {points[points.length-1].rating}</span></div></>;
 }
-function outcome(g:SavedGame){return g.status==='aborted'||['not-ready','time-limit','move-limit'].includes(g.reason)||g.reason==='disconnected'&&g.winner===null?'Aborted':g.winner===null?'Draw':g.winner===g.color?'Won':'Lost';}
 const friendlyLink=(format:string)=>'/play?mode=ranked&challenge=1&format='+encodeURIComponent(format);
 export function PlayerDashboardExtras(){
  const router=useRouter(),token=useRef(readAccountToken()),generation=useRef(0),mutationRef=useRef(false);
@@ -53,7 +53,7 @@ export function PlayerDashboardExtras(){
  <button className="orbit-cta orbit-cta--primary" disabled={busy} type="submit">Save privacy settings</button></form>}</section></div>
  <section className="account-panel social-challenges"><h2>Friendly challenges</h2><p>Invitations expire after two minutes. Friendly games are unrated; both players need to join.</p>{data.challenges.length?<div className="social-list">{data.challenges.map(c=><article key={c.id}><div><strong>{c.incoming?'From':'To'} {c.handle}</strong><small>{formatName(c.format)} · {c.incoming?'Incoming':'Waiting for acceptance'}</small></div><div className="social-actions">{c.incoming?<><button className="orbit-cta orbit-cta--primary" disabled={busy} onClick={()=>challenge(c,'accept')}>Accept</button><button className="orbit-cta" disabled={busy} onClick={()=>challenge(c,'decline')}>Decline</button></>:<button className="orbit-cta" disabled={busy} onClick={()=>challenge(c,'cancel')}>Cancel</button>}</div></article>)}</div>:<p className="account-empty">No pending challenges.</p>}</section>
  <section className="account-panel social-friends"><div className="account-history-heading"><div><h2>Friends and requests</h2><p>Online status is shown only when a player allows it.</p></div><Link className="orbit-cta" href="/players">Find players</Link></div>{data.friends.length?<div className="social-list">{data.friends.map(f=><article key={f.handle}><div>{f.profileShared?<Link href={'/players/'+encodeURIComponent(f.handle)}><strong>{f.handle}</strong></Link>:<strong>{f.handle}</strong>}<small>{f.relationship==='received'?'Incoming request':f.relationship==='sent'?'Request sent':'Friend'} <Presence online={f.online}/></small></div><div className="social-actions">{f.relationship==='friend'?<><button className="orbit-cta orbit-cta--primary" onClick={()=>setChallengeHandle(h=>h===f.handle?'':f.handle)}>Challenge</button><button className="orbit-cta" disabled={busy} onClick={()=>changeFriend(f,'remove')}>Remove</button></>:<>{f.relationship==='received'&&<button className="orbit-cta orbit-cta--primary" disabled={busy} onClick={()=>changeFriend(f,'accept')}>Accept</button>}<button className="orbit-cta" disabled={busy} onClick={()=>changeFriend(f,'remove')}>{f.relationship==='received'?'Decline':'Cancel'}</button></>}</div>{challengeHandle===f.handle&&f.relationship==='friend'&&<ChallengeForm token={token.current} handle={f.handle} onSent={()=>{setChallengeHandle('');setNotice('Challenge sent.');void refresh();}}/>}</article>)}</div>:<p className="account-empty">Your friends and incoming requests will appear here.</p>}</section>
- <section className="account-panel social-history"><div className="account-history-heading"><h2>Recent matches</h2><Link className="orbit-cta" href="/account">Full history</Link></div>{data.recent.length?<div className="account-game-list">{data.recent.map(g=><Link key={g.id} className="account-game" href={'/review?id='+encodeURIComponent(g.id)}><span><strong>{g.opponent}</strong><small>{formatName(g.format)} · {new Date(g.endedAt).toLocaleDateString()}</small></span><span><strong>{outcome(g)}</strong><small>{g.ratingChange===null?'Unrated':(g.ratingChange>=0?'+':'')+g.ratingChange+' Elo'}</small></span><span aria-hidden="true">›</span></Link>)}</div>:<p className="account-empty">Play a match to begin your history.</p>}</section>
+ <section className="account-panel social-history"><div className="account-history-heading"><h2>Recent matches</h2><Link className="orbit-cta" href="/account">Full history</Link></div>{data.recent.length?<div className="account-game-list">{data.recent.map(g=><SavedMatchRow key={g.id} game={g}/>)}</div>:<p className="account-empty">Play a match to begin your history.</p>}</section>
  </>}</>}
  </main>;
 }

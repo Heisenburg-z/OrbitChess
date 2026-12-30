@@ -7,6 +7,10 @@ export type ReviewMove={grade:MoveGrade;symbol:string;loss:number;explanation:st
 export type ReviewData={evaluations:Record<number,Evaluation>;grades:Record<number,ReviewMove>};
 export const emptyReview=():ReviewData=>({evaluations:{},grades:{}});
 export function replay(moves:string[],ply:number){const chess=new Chess();for(const move of moves.slice(0,ply))chess.move(move);return chess;}
+/** Start exploration at the final position, or immediately before a terminal move. */
+export function initialExplorationPly(moves:string[]){
+  return moves.length>0&&replay(moves,moves.length).isGameOver()?moves.length-1:moves.length;
+}
 export function parseInfo(line:string,turn:Color):Evaluation|null{
   const depth=line.match(/\bdepth (\d+)/),score=line.match(/\bscore (cp|mate) (-?\d+)/);
   if(!depth||!score||/\b(?:lowerbound|upperbound)\b/.test(line))return null;

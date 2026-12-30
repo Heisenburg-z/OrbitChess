@@ -42,7 +42,7 @@ export function VariationPanel({moves,basePly,branch,onEvaluation,onEngineMove,o
    // FEN/sequence are stable across unrelated UI updates; terminal derived from them.
  },[fen,sequence,turn,retry,onEvaluation]);
  return <div className="public-analysis variation-panel">
-   <div className="variation-title"><div><div className="orbit-eyebrow">ANALYSIS BOARD</div><h2>Explore a variation</h2></div><button className="orbit-cta" onClick={onExit}>Return to game</button></div>
+   <div className="variation-title"><div><div className="orbit-eyebrow">ANALYSIS BOARD</div><h2>Explore a variation</h2></div><button className="orbit-cta" onClick={onExit}>Game review</button></div>
    <p>Play either side, or ask Stockfish to play its best move. This line is hypothetical; it never changes the original game.</p>
    <div className="variation-line"><strong>From ply {basePly}</strong><span>{branch.length?branch.join(' '):'Choose a move on the board'}</span></div>
    <div className="analysis-score" role="status"><span>{busy?'…':evaluation?formatEval(evaluation):'—'}</span><div><strong>{busy?'Stockfish analyzing…':evaluation?.best?'Best move: '+evaluation.best:terminal?'End of variation':'Engine unavailable'}</strong><small>{evaluation?.depth?'White perspective · depth '+evaluation.depth:'Local Stockfish 19 Lite'}</small></div></div>

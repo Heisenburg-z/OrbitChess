@@ -18,3 +18,6 @@ export const challengeAction=(token:string,body:{action:'send';handle:string;for
 export type LeaderboardEntry=Omit<Rating,'category'>&{rank:number|null;handle:string;self:boolean};
 export type Leaderboard={category:Rating['category'];entries:LeaderboardEntry[];total:number;rankedCount:number;my:{elo:number;played:number;rank:number|null;publicProfile:boolean}|null;nextOffset:number|null};
 export const playerLeaderboard=(category:Rating['category'],offset:number,token:string)=>request<Leaderboard>('players/leaderboard',{category,offset},token);
+
+export type HeadToHead={available:false;players:null;stats:null;games:PublicMatch[];nextOffset:null}|{available:true;players:[string,string];stats:{played:number;wins:number;losses:number;draws:number};games:PublicMatch[];nextOffset:number|null};
+export const playerHeadToHead=(handle:string,against:string|undefined,offset:number,token:string)=>request<HeadToHead>('players/head-to-head',{handle,against,offset},token);

@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {Chess}=require('chess.js');
-const {parseInfo,expectedWhite,formatEval,terminalEvaluation,toSan,classifyMove,buildReview,estimateGame}=require('../apps/orbitchess-frontend/public/reviewModel.ts');
+const {parseInfo,expectedWhite,formatEval,terminalEvaluation,toSan,classifyMove,buildReview,estimateGame,initialExplorationPly}=require('../apps/orbitchess-frontend/public/reviewModel.ts');
 const cp=(score,bestUci,best)=>({depth:16,kind:'cp',score,bestUci,best});
 test('scores and PV use white perspective; bounded scores are ignored',()=>{
  const e=parseInfo('info depth 16 score cp 120 nodes 100 pv e7e5 g1f3','b');
@@ -56,4 +56,9 @@ test('estimated accuracy only includes adjacent positions and hides performance 
 test('mate swings stay within the bounded accuracy scale and are mover-relative',()=>{
  const result=estimateGame(2,{0:cp(0),1:{kind:'mate',score:-1,depth:16},2:{kind:'mate',score:-1,depth:0}});
  assert.ok(result.w.accuracy<30);assert.equal(result.b.accuracy,100);
+});
+
+test('completed game opens at an explorable position, preserving original moves',()=>{
+ const mate=['f3','e5','g4','Qh4#'];assert.equal(initialExplorationPly(mate),3);assert.deepEqual(mate,['f3','e5','g4','Qh4#']);
+ assert.equal(initialExplorationPly(['e4','e5']),2);assert.equal(initialExplorationPly([]),0);
 });

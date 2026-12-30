@@ -96,6 +96,24 @@ function openSocial(db,{now=Date.now,safety,profile,history,game}){
     const rows=p.profile&&p.history?db.prepare(gameSelect+' AND (g.white_id=? OR g.black_id=?) ORDER BY g.ended DESC,g.id DESC LIMIT 21 OFFSET ?').all(me,me,row.id,row.id,offset):[];
     return {...out,games:rows.slice(0,20).map(gameSummary),nextOffset:rows.length>20?offset+20:null};
   }
+  // Shared head-to-head data follows exactly the public archive rules. Never
+  // count private matches or use participant-only history to build these totals.
+  function headToHead(me,{handle,against,offset=0}={}){
+    page(offset);
+    const first=lookup(handle),second=against===undefined?(me?publicPlayer(me):null):lookup(against);
+    const unavailablePair={available:false,players:null,stats:null,games:[],nextOffset:null};
+    if(!first||!second||first.id===second.id||!compatible(me,first.id)||!compatible(me,second.id))return unavailablePair;
+    for(const row of [first,second]){const p=privacy(row.id);if(!p.profile||!p.history)return unavailablePair;}
+    const pairCondition=' AND ((g.white_id=? AND g.black_id=?) OR (g.white_id=? AND g.black_id=?))';
+    const args=[me,me,first.id,second.id,second.id,first.id];
+    const rows=db.prepare(gameSelect+pairCondition+' ORDER BY g.ended DESC,g.id DESC LIMIT 21 OFFSET ?').all(...args,offset);
+    const stats=db.prepare(`SELECT COUNT(*) AS played,
+      COALESCE(SUM(CASE WHEN (white_id=? AND winner='w') OR (black_id=? AND winner='b') THEN 1 ELSE 0 END),0) AS wins,
+      COALESCE(SUM(CASE WHEN (white_id=? AND winner='b') OR (black_id=? AND winner='w') THEN 1 ELSE 0 END),0) AS losses,
+      COALESCE(SUM(CASE WHEN winner IS NULL THEN 1 ELSE 0 END),0) AS draws
+      FROM (${gameSelect+pairCondition})`).get(first.id,first.id,first.id,first.id,...args);
+    return {available:true,players:[first.handle,second.handle],stats:{...stats},games:rows.slice(0,20).map(gameSummary),nextOffset:rows.length>20?offset+20:null};
+  }
   function publicGame(me,{id}={}){
     if(typeof id!=='string'||!ID.test(id))throw unavailable();
     if(me){
@@ -178,6 +196,6 @@ function openSocial(db,{now=Date.now,safety,profile,history,game}){
     return !!db.prepare(`SELECT 1 FROM tokens t JOIN accounts a ON a.id=t.account_id
       WHERE t.account_id=? AND t.token_hash=? AND t.expires>? AND t.scope='player' AND a.verified_at IS NOT NULL`).get(id,key,now());
   }
-  return {sessionLive,touch,forget,setPrivacy,search,leaderboard,viewProfile,publicGame,dashboard,friend,challenge,removeConnections};
+  return {sessionLive,touch,forget,setPrivacy,search,leaderboard,viewProfile,headToHead,publicGame,dashboard,friend,challenge,removeConnections};
 }
 module.exports={openSocial};
