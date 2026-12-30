@@ -107,3 +107,16 @@ never restore into the active database while the lobby is running.
 
 Run regression tests: `npm test --prefix deploy/public` and
 `node --test scripts/review-model.test.cjs` after the root dependencies are installed.
+
+### Leaderboards
+
+The public `/leaderboard` page uses the existing SQLite ratings and public
+profile preference; no new migration. Enable **Public player profile** under
+Dashboard privacy settings to appear. Verified accounts with no rated games in
+the selected category are listed as unranked, using the provisional 1200 rating.
+Bullet, Blitz (3+0 and 3+2), Rapid and Classical use independent Elo standings.
+Only completed rated results change the rating; ties share a rank. Rankings
+are recalculated per request, pagination returns at most 20 players, and signed-in
+views exclude blocked relationships (ranks remain global). Private accounts can
+view their own rating but are not published. Anonymous views only show the
+explicitly public usernames and rated statistics, never account IDs or email.

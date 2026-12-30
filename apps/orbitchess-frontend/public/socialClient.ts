@@ -14,3 +14,7 @@ export const playerDashboard=(token:string)=>request<Dashboard>('social/dashboar
 export const privacySave=(token:string,privacy:Privacy)=>request<Privacy>('social/privacy',privacy,token);
 export const friendAction=(token:string,handle:string,action:'request'|'accept'|'remove')=>request<Friend[]>('social/friend',{handle,action},token);
 export const challengeAction=(token:string,body:{action:'send';handle:string;format:TimeFormat}|{action:'accept'|'decline'|'cancel';id:string})=>request<{challenges:Challenge[];gameId?:string}>('social/challenge',body,token);
+
+export type LeaderboardEntry=Omit<Rating,'category'>&{rank:number|null;handle:string;self:boolean};
+export type Leaderboard={category:Rating['category'];entries:LeaderboardEntry[];total:number;rankedCount:number;my:{elo:number;played:number;rank:number|null;publicProfile:boolean}|null;nextOffset:number|null};
+export const playerLeaderboard=(category:Rating['category'],offset:number,token:string)=>request<Leaderboard>('players/leaderboard',{category,offset},token);

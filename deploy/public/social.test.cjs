@@ -100,8 +100,55 @@ test('social HTTP boundaries enforce origin, verified bearer and public opt-in',
   const a=await verified(s,'alice');
   assert.equal((await call('social/dashboard')).status,401);assert.equal((await call('players/search',{},'',{Origin:'https://evil.invalid'})).status,403);
   assert.equal((await call('players/profile',{handle:'alice'})).status,404);
+  assert.equal((await call('players/leaderboard',{category:'rapid'},'',{Origin:'https://evil.invalid'})).status,403);
+  const privateRank=await call('players/leaderboard',{category:'rapid'},a.token).then(r=>r.json());assert.equal(privateRank.my.publicProfile,false);assert.deepEqual(privateRank.entries,[]);
   assert.equal((await call('social/privacy',privacy(),a.token)).status,200);assert.equal((await call('players/profile',{handle:'alice'})).status,200);
+  const board=await call('players/leaderboard',{category:'rapid'}).then(r=>r.json());assert.equal(board.my,null);assert.equal(board.entries[0].handle,'alice');assert.equal(board.entries[0].rank,null);
+  assert.equal((await call('players/leaderboard',{category:'invalid'})).status,400);
   assert.equal((await call('social/challenge',{action:'send',handle:'alice',format:'rapid'},a.token)).status,403);
-  s.logout(a.token);assert.equal((await call('players/search',{},a.token)).status,401);
+  s.logout(a.token);assert.equal((await call('players/search',{},a.token)).status,401);assert.equal((await call('players/leaderboard',{},a.token)).status,401);
  }finally{await new Promise(resolve=>server.close(resolve));s.close();}
+});
+
+test('leaderboard separates time controls, ties, unplayed accounts, private and blocked players',async()=>{
+ const s=store();try{
+  const a=await verified(s,'alice'),b=await verified(s,'bob'),c=await verified(s,'carol'),d=await verified(s,'david'),newbie=await verified(s,'newcomer'),hidden=await verified(s,'private_user');
+  const pending=await s.register({handle:'pending_user',email:'pending@example.invalid',password});
+  s.social.setPrivacy(s.authenticatePending(pending.pendingToken),privacy());
+  completed(s,a,b,'blitz3');completed(s,c,d,'blitz');
+  completed(s,hidden,newbie,'classical');
+  completed(s,b,a,'bullet',true); // friendly here must not affect Elo or rank
+  assert.deepEqual(s.social.leaderboard(null,{category:'blitz'}).entries,[]);
+  assert.deepEqual(s.social.leaderboard(a.id,{category:'blitz'}).my,{rank:null,elo:1216,played:1,publicProfile:false});
+  for(const p of [a,b,c,d,newbie])s.social.setPrivacy(p.id,privacy(true,false,false));
+  let page=s.social.leaderboard(a.id,{category:'blitz'});
+  assert.deepEqual(page.entries.map(x=>[x.handle,x.rank,x.elo,x.played]),[['alice',1,1216,1],['carol',1,1216,1],['bob',3,1184,1],['david',3,1184,1],['newcomer',null,1200,0]]);
+  assert.equal(page.total,5);assert.equal(page.rankedCount,4);assert.equal(page.my.rank,1);assert.equal(page.entries[0].self,true);
+  assert.deepEqual(Object.keys(page.entries[0]).sort(),['handle','elo','played','wins','losses','draws','rank','self'].sort());
+  assert.equal(page.entries.some(x=>x.handle==='private_user'||x.handle==='pending_user'),false);
+  assert.equal(JSON.stringify(page).includes('example.invalid'),false);
+  assert.equal(s.social.leaderboard(null,{category:'bullet'}).rankedCount,0);
+  assert.equal(s.social.leaderboard(null,{category:'rapid'}).rankedCount,0);
+  assert.deepEqual(s.social.leaderboard(null,{category:'classical'}).entries[0],{handle:'newcomer',rank:1,elo:1184,played:1,wins:0,losses:1,draws:0,self:false});
+  assert.equal(s.social.leaderboard(hidden.id,{category:'classical'}).my.publicProfile,false);
+  s.safety.block(a.id,c.id);page=s.social.leaderboard(a.id,{category:'blitz'});
+  assert.deepEqual(page.entries.map(x=>[x.handle,x.rank]),[['alice',1],['bob',3],['david',3],['newcomer',null]]);
+  assert.equal(s.social.leaderboard(c.id,{category:'blitz'}).entries.some(x=>x.handle==='alice'),false);
+  assert.equal(s.social.leaderboard(null,{category:'blitz'}).entries.some(x=>x.handle==='carol'),true);
+  s.social.setPrivacy(c.id,privacy(false,false,false));
+  page=s.social.leaderboard(a.id,{category:'blitz'});assert.deepEqual(page.entries.map(x=>[x.handle,x.rank]),[['alice',1],['bob',2],['david',2],['newcomer',null]]);
+  assert.throws(()=>s.social.leaderboard(null,{category:'blitz3'}),/category/);
+  assert.throws(()=>s.social.leaderboard(null,{offset:-1}),/page/);
+ }finally{s.close();}
+});
+
+test('leaderboard pagination does not repeat players and own standing appears outside page',async()=>{
+ const s=store();try{
+  const players=[];
+  for(let i=0;i<22;i++){const p=await verified(s,'player_'+String(i).padStart(2,'0'));s.social.setPrivacy(p.id,privacy(true,false,false));players.push(p);}
+  const a=s.social.leaderboard(players[21].id,{category:'rapid'}),b=s.social.leaderboard(players[21].id,{category:'rapid',offset:20});
+  assert.equal(a.entries.length,20);assert.equal(a.nextOffset,20);assert.equal(a.total,22);assert.equal(a.my.elo,1200);assert.equal(a.my.rank,null);
+  assert.equal(b.entries.length,2);assert.equal(b.nextOffset,null);assert.ok(b.entries[1].self);assert.equal(new Set([...a.entries,...b.entries].map(x=>x.handle)).size,22);
+  const empty=s.social.leaderboard(null,{category:'rapid',offset:40});assert.equal(empty.total,22);assert.equal(empty.entries.length,0);
+ }finally{s.close();}
 });
