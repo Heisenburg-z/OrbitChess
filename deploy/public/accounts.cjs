@@ -1,6 +1,6 @@
 'use strict';
 const {DatabaseSync}=require('node:sqlite');
-const {randomBytes,scrypt,timingSafeEqual,createHash}=require('node:crypto');
+const {randomBytes,randomInt,scrypt,timingSafeEqual,createHash,createHmac}=require('node:crypto');
 const {promisify}=require('node:util');
 const {LobbyError}=require('./lobby.cjs');
 const derive=promisify(scrypt);
@@ -12,9 +12,12 @@ const groupOf=format=>format==='blitz3'||format==='blitz'?'blitz':format;
 const groups=['bullet','blitz','rapid','classical'];
 const dummySalt=Buffer.alloc(16,42);
 const DAY=24*60*60*1000;
+const MINUTE=60_000;
+function normalizeEmail(email){if(typeof email!=='string')throw new LobbyError('Enter a valid email address.');const value=email.trim().toLowerCase();if(value.length>254||!/^[-a-z0-9.!#$%&'*+/=?^_`{|}~]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,24}$/i.test(value)||value.includes('..')||value.split('@')[0].length>64||value.split('@')[0].startsWith('.')||value.split('@')[0].endsWith('.'))throw new LobbyError('Enter a valid email address.');return value;}
+function maskedEmail(email){if(!email)return null;const [local,domain]=email.split('@');return local.slice(0,1)+'***@'+domain;}
 /** Server-derived zero-sum provisional Elo; only rated completed registered games. */
 function elo(white,black,result){const score=result==='w'?1:result==='b'?0:.5;const expected=1/(1+10**((black-white)/400));const delta=Math.round(32*(score-expected));return {white:white+delta,black:black-delta};}
-function openAccounts(filename,{now=Date.now,maxAccounts=5000}={}){
+function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMail=null,verificationKey=randomBytes(32)}={}){
  const db=new DatabaseSync(filename);
  db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
  CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, handle TEXT NOT NULL UNIQUE COLLATE NOCASE, salt BLOB NOT NULL, password BLOB NOT NULL, created INTEGER NOT NULL);
@@ -25,6 +28,18 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000}={}){
  CREATE INDEX IF NOT EXISTS games_white ON games(white_id,ended DESC);
  CREATE INDEX IF NOT EXISTS games_black ON games(black_id,ended DESC);
  `);
+ // Add verification fields without dropping existing accounts, ratings or games.
+ const columns=table=>db.prepare('PRAGMA table_info('+table+')').all().map(c=>c.name);
+ if(!columns('accounts').includes('email'))db.exec('ALTER TABLE accounts ADD COLUMN email TEXT');
+ if(!columns('accounts').includes('verified_at'))db.exec('ALTER TABLE accounts ADD COLUMN verified_at INTEGER');
+ if(!columns('tokens').includes('scope'))db.exec("ALTER TABLE tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'player'");
+ db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS verified_email ON accounts(email) WHERE verified_at IS NOT NULL;
+ CREATE TABLE IF NOT EXISTS verification(account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,email TEXT NOT NULL,salt BLOB NOT NULL,proof BLOB NOT NULL,expires INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS verification_sends(account_id TEXT NOT NULL REFERENCES accounts(id),email TEXT NOT NULL,sent INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS verification_sends_time ON verification_sends(sent);
+ CREATE INDEX IF NOT EXISTS verification_sends_recipient ON verification_sends(email,sent);
+ `);
+ db.prepare('DELETE FROM verification_sends WHERE sent<=?').run(now()-60*MINUTE);
  // A process restart voids unfinished rated games. Never manufacture rating
  // changes from partial state. Their last durable move can still be reviewed.
  db.prepare("UPDATE games SET status='aborted',ended=?,reason='server-restart' WHERE status='active'").run(now());
@@ -43,43 +58,94 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000}={}){
      throw new LobbyError(registration?'Choose a 3–24 character username (letters, digits, underscore) and a password of at least 12 characters.':'Invalid username or password.',registration?400:401);
    return {handle,password};
  }
- function issue(accountId){
+ function issue(accountId,scope='player'){
    const time=now();db.prepare('DELETE FROM tokens WHERE expires<=?').run(time);
-   // One valid browser login per account; a new login revokes the old token.
    db.prepare('DELETE FROM tokens WHERE account_id=?').run(accountId);
-   const token=randomBytes(32).toString('base64url');db.prepare('INSERT INTO tokens VALUES(?,?,?)').run(digest(token),accountId,time+7*DAY);
+   const token=randomBytes(32).toString('base64url');db.prepare('INSERT INTO tokens(token_hash,account_id,expires,scope) VALUES(?,?,?,?)').run(digest(token),accountId,time+(scope==='verify'?30*MINUTE:7*DAY),scope);
    return {token};
  }
  function transaction(fn){db.exec('BEGIN IMMEDIATE');try{const value=fn();db.exec('COMMIT');return value;}catch(e){db.exec('ROLLBACK');throw e;}}
+ function pendingReply(id,token,delivery='not-sent'){
+   const row=db.prepare('SELECT email FROM accounts WHERE id=?').get(id);
+   return {verificationRequired:true,pendingToken:token,email:maskedEmail(row?.email),delivery};
+ }
+ function codeProof(salt,code){return createHmac('sha256',verificationKey).update(salt).update(code).digest();}
+ async function sendCode(accountId,email){
+   if(!sendVerificationMail)throw new LobbyError('Email delivery is not configured yet. Try again later.',503);
+   const normalized=normalizeEmail(email);
+   const code=String(randomInt(0,100_000_000)).padStart(8,'0'),salt=randomBytes(16),proof=codeProof(salt,code),time=now();
+   transaction(()=>{
+     const user=db.prepare('SELECT verified_at FROM accounts WHERE id=?').get(accountId);
+     if(!user||user.verified_at!==null)throw new LobbyError('This account is not awaiting verification.',409);
+     db.prepare('DELETE FROM verification_sends WHERE sent<=?').run(time-60*MINUTE);
+     const perAccount=db.prepare('SELECT COUNT(*) AS n,MAX(sent) AS last FROM verification_sends WHERE account_id=?').get(accountId);
+     const perRecipient=db.prepare('SELECT COUNT(*) AS n FROM verification_sends WHERE email=?').get(normalized).n;
+     if((perAccount.last!==null&&time-perAccount.last<MINUTE)||perAccount.n>=3||perRecipient>=3||db.prepare('SELECT COUNT(*) AS n FROM verification_sends').get().n>=60)throw new LobbyError('Verification send limit reached. Wait before requesting another code.',429);
+     db.prepare('UPDATE accounts SET email=? WHERE id=? AND verified_at IS NULL').run(normalized,accountId);
+     db.prepare('INSERT INTO verification_sends VALUES(?,?,?)').run(accountId,normalized,time);
+     db.prepare('INSERT INTO verification(account_id,email,salt,proof,expires,attempts) VALUES(?,?,?,?,?,0) ON CONFLICT(account_id) DO UPDATE SET email=excluded.email,salt=excluded.salt,proof=excluded.proof,expires=excluded.expires,attempts=0').run(accountId,normalized,salt,proof,time+15*MINUTE);
+   });
+   try{await sendVerificationMail(normalized,code);}
+   catch{db.prepare('DELETE FROM verification WHERE account_id=? AND proof=?').run(accountId,proof);throw new LobbyError('We could not send the verification email. Please retry later.',503);}
+   return {delivery:'sent',email:maskedEmail(normalized)};
+ }
  async function register(body){
-   const {handle,password}=validCredentials(body,true);
+   if(!sendVerificationMail)throw new LobbyError('Email delivery is not configured yet. Guest play is still available.',503);
+   const {handle,password}=validCredentials(body,true),email=normalizeEmail(body.email);
    const salt=randomBytes(16),proof=await hash(password,salt);
-   return transaction(()=>{
+   const created=transaction(()=>{
      if(db.prepare('SELECT COUNT(*) AS n FROM accounts').get().n>=maxAccounts)throw new LobbyError('Account beta is full.',503);
      if(db.prepare('SELECT id FROM accounts WHERE handle=?').get(handle))throw new LobbyError('That username is unavailable.',409);
-     const id=randomId();db.prepare('INSERT INTO accounts VALUES(?,?,?,?,?)').run(id,handle,salt,proof,now());
+     const id=randomId();db.prepare('INSERT INTO accounts(id,handle,salt,password,created,email) VALUES(?,?,?,?,?,?)').run(id,handle,salt,proof,now(),email);
      const ins=db.prepare('INSERT INTO ratings(account_id,category) VALUES(?,?)');for(const g of groups)ins.run(id,g);
-     return {...issue(id),profile:profile(id)};
+     return {id,...issue(id,'verify')};
    });
+   let delivery='sent';
+   try{await sendCode(created.id,email);}catch{delivery='failed';}
+   return pendingReply(created.id,created.token,delivery);
  }
  async function login(body){
-   const {handle,password}=validCredentials(body,false),row=db.prepare('SELECT id,salt,password FROM accounts WHERE handle=?').get(handle);
+   const {handle,password}=validCredentials(body,false),row=db.prepare('SELECT id,salt,password,verified_at FROM accounts WHERE handle=?').get(handle);
    const proof=await hash(password,row?Buffer.from(row.salt):dummySalt);
    if(!row||!timingSafeEqual(Buffer.from(row.password),proof))throw new LobbyError('Invalid username or password.',401);
-   return transaction(()=>({...issue(row.id),profile:profile(row.id)}));
+   return transaction(()=>db.prepare('SELECT verified_at FROM accounts WHERE id=?').get(row.id).verified_at===null?pendingReply(row.id,issue(row.id,'verify').token):({...issue(row.id),profile:profile(row.id)}));
  }
  function authenticate(token){
    if(typeof token!=='string'||!tokenPattern.test(token))return null;
-   const row=db.prepare('SELECT account_id FROM tokens WHERE token_hash=? AND expires>?').get(digest(token),now());
+   const row=db.prepare("SELECT t.account_id FROM tokens t JOIN accounts a ON a.id=t.account_id WHERE t.token_hash=? AND t.expires>? AND t.scope='player' AND a.verified_at IS NOT NULL").get(digest(token),now());
    return row?.account_id??null;
  }
+ function authenticatePending(token){
+   if(typeof token!=='string'||!tokenPattern.test(token))return null;
+   const row=db.prepare("SELECT t.account_id FROM tokens t JOIN accounts a ON a.id=t.account_id WHERE t.token_hash=? AND t.expires>? AND t.scope='verify' AND a.verified_at IS NULL").get(digest(token),now());
+   return row?.account_id??null;
+ }
+ async function resend(accountId,body={}){
+   const email=body.email===undefined?db.prepare('SELECT email FROM accounts WHERE id=?').get(accountId)?.email:body.email;
+   return sendCode(accountId,email);
+ }
+ function verify(accountId,body={}){
+   const code=body.code;
+   if(typeof code!=='string'||!/^\d{8}$/.test(code))throw new LobbyError('Enter the eight-digit code from your email.');
+   const row=db.prepare('SELECT * FROM verification WHERE account_id=?').get(accountId);
+   if(!row||row.expires<=now()||row.attempts>=5)throw new LobbyError('Code expired or too many attempts. Request a new code.',409);
+   db.prepare('UPDATE verification SET attempts=attempts+1 WHERE account_id=?').run(accountId);
+   if(!timingSafeEqual(Buffer.from(row.proof),codeProof(Buffer.from(row.salt),code)))throw new LobbyError('Incorrect verification code.',400);
+   return transaction(()=>{
+     if(db.prepare('SELECT id FROM accounts WHERE email=? AND verified_at IS NOT NULL AND id<>?').get(row.email,accountId))throw new LobbyError('This email is already verified for another account. Use a different address.',409);
+     const changed=db.prepare('UPDATE accounts SET verified_at=? WHERE id=? AND email=? AND verified_at IS NULL').run(now(),accountId,row.email);
+     if(changed.changes!==1)throw new LobbyError('Verification session changed. Sign in again.',409);
+     db.prepare('DELETE FROM verification WHERE account_id=?').run(accountId);
+     return {...issue(accountId),profile:profile(accountId)};
+   });
+ }
  function logout(token){if(tokenPattern.test(token))db.prepare('DELETE FROM tokens WHERE token_hash=?').run(digest(token));}
- function getUser(id){return db.prepare('SELECT id,handle,created FROM accounts WHERE id=?').get(id);}
+ function getUser(id){return db.prepare('SELECT id,handle,created,verified_at FROM accounts WHERE id=?').get(id);}
  function profile(id){
-   const account=getUser(id);if(!account)throw new LobbyError('Sign in again.',401);
+   const account=getUser(id);if(!account||account.verified_at===null)throw new LobbyError('Verify your email to access this account.',401);
    const rows=db.prepare('SELECT category,elo,played,wins,losses,draws FROM ratings WHERE account_id=?').all(id);
    const ratings=groups.map(g=>rows.find(r=>r.category===g)).filter(Boolean);
-   return {handle:account.handle,joinedAt:account.created,ratings};
+   return {handle:account.handle,joinedAt:account.created,emailVerified:true,ratings};
  }
  function begin(game){
    const {id,whiteId,blackId,format,fen}=game;
@@ -119,6 +185,6 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000}={}){
    if(!row)throw new LobbyError('Game not found.',404);
    return {...viewRow(row,id),moves:JSON.parse(row.moves),fen:row.fen,white:row.white_handle,black:row.black_handle};
  }
- return {register,login,authenticate,logout,getUser,profile,begin,checkpoint,finish,history,game,close:()=>db.close()};
+ return {register,login,authenticate,authenticatePending,resend,verify,logout,getUser,profile,begin,checkpoint,finish,history,game,mailConfigured:!!sendVerificationMail,close:()=>db.close()};
 }
 module.exports={openAccounts,elo,groupOf};

@@ -16,11 +16,12 @@ docker compose -f deploy/public/compose.yml up --build -d lobby
 curl --retry 6 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:4290/v1/health
 ```
 
-Expected new fields: `"accounts":true,"ranked":true,"social":false`.
+Expected fields: `"accounts":true,"ranked":true,"social":false,"emailVerification":true`.
+New enrollment additionally needs `"mailConfigured":true`; see the SMTP guide.
 The Compose project adds a private named volume `account-data` mounted at
 `/data`. The SQLite WAL database is `/data/accounts.sqlite`; it never touches
 DevOrbit Hiring or Build databases, the legacy video stack, or the tunnel.
-No database port, paid service or Vercel secret is required. Keep one active
+No database port, paid service or Vercel secret is required. SMTP is configured privately in the lobby data volume. Keep one active
 lobby writer. The tunnel orphan warning is expected; **never use --remove-orphans**.
 The backend image remains non-root with a read-only root filesystem and a
 writable data volume only. The 256 MiB memory limit includes at most two
@@ -32,16 +33,20 @@ or player data. Never delete the account-data volume or use `down -v`.
 
 ## Account and game rules
 
-- Username/password beta: a pseudonymous username (3–24 letters/digits/underscore)
-  and a password at least 12 characters. No emails or camera data are collected.
-  Passwords are salted scrypt hashes (16-byte salt, N=16384, r=8, p=1); random
-  login tokens are stored only as SHA-256 digests, expire after seven days,
-  and a new login revokes the previous token. The browser stores it in
-  sessionStorage, not in URLs. Sign-out revokes it; an active game must be
-  finished or resigned first. Authorization is checked on every ranked request.
-  There is **no password recovery** in this pilot; do not reuse real passwords.
-  Email verification, recovery, account deletion and anti-abuse tools are
-  milestones before a broader public release.
+- Username/password plus email verification: a pseudonymous username
+  (3–24 letters/digits/underscore), private email and a password at least
+  12 characters. A pending account may only request/submit an eight-digit
+  code until verification succeeds. Old username-only accounts must verify
+  on their next login; their existing ratings and game history are preserved.
+  Passwords are salted scrypt hashes (16-byte salt, N=16384, r=8, p=1). Only
+  verified users get a player token: SHA-256 digest at rest, seven-day expiry,
+  one valid login, revocation on sign-out. Pending tokens last 30 minutes
+  and cannot join ranked play or access saved games. Verification code
+  proofs use a separate secret key and 15-minute expiry, five attempts,
+  one-minute resend cooldown and per-recipient/account/service send limits.
+  Email is not displayed to opponents or used for marketing. Password recovery,
+  account deletion and anti-abuse tools are future milestones.
+  See [Email verification and practice bots](EMAIL_AND_BOTS.md) for setup.
 - Separate guest and signed-in matchmaking; exactly one seat per account.
   Signing in on another device can transfer the active account session.
   Ranked matching is initially FIFO within an identical time format. No rating
@@ -70,7 +75,7 @@ or player data. Never delete the account-data volume or use `down -v`.
 
 Run from the repository root on Ubuntu. SQLite's online backup includes
 committed WAL data. Use a private destination; the file contains credential
-hashes and private account/game data and must not be committed or sent.
+hashes, private email addresses and account/game data and must not be committed or sent.
 
 ```bash
 umask 077
@@ -86,7 +91,8 @@ never restore into the active database while the lobby is running.
 ## Test the public flow
 
 1. From two independent browser sessions, open the player dashboard and create
-   different test usernames using newly generated test passwords.
+   different test usernames using newly generated test passwords and controlled
+   email addresses you own. Verify the received codes before continuing.
 2. Verify both show four 1200 provisional ratings. Queue the same format, play
    e4/e5 and resign with Black. White Rapid = 1216; Black Rapid = 1184.
 3. Back to dashboard: match appears for both, with +16/-16 and opponent's

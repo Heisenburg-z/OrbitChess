@@ -2,7 +2,7 @@ import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {Chess,type Square as ChessSquare} from 'chess.js';
 import Link from '../link';
 import {useRouter} from '../navigation';
-import {command,newSession,readToken,saveToken,readAccountToken,saveAccountToken,accountGame,PublicError,publicApi,checkPublicHealth,formatName,type TimeFormat,type State,type Game,type Color} from './publicClient';
+import {command,newSession,readToken,saveToken,readAccountToken,saveAccountToken,accountGame,accountCapability,PublicError,publicApi,checkPublicHealth,formatName,type TimeFormat,type State,type Game,type Color} from './publicClient';
 import {AnalysisPanel,EvaluationBar,replay,download} from './AnalysisPanel';
 import {emptyReview,gradeClass,type ReviewData,type Evaluation} from './reviewModel';
 import {VariationPanel} from './VariationPanel';
@@ -55,6 +55,7 @@ export function PublicGame({requestedFormat='rapid',mode='guest',archiveId}:{req
     if(running.current||!publicApi)return;
     running.current=true;const generation=++epoch.current;setPhase('starting');setError('');
     try{
+      if(ranked&&!(await accountCapability()).available)throw new PublicError('The verified account service is updating. Guest play remains available.',503);
       if(archiveId){
         const key=readAccountToken();if(!key)throw new PublicError('Sign in to review saved games.',401);
         const saved=await accountGame(key,archiveId),chess=replay(saved.moves,saved.moves.length),played=chess.history({verbose:true}),last=played[played.length-1];

@@ -13,6 +13,7 @@ import { usePathname, useSearchParams } from './navigation';
 import Link from './link';
 import { checkPrivateServer, reachabilityError } from './privateAccess';
 import { normalizePrivateAddress } from '@app/modules/LocalAccess/origin';
+import { BotGame } from './public/BotGame';
 import { AccountPage } from './public/AccountPage';
 import { PublicGame } from './public/PublicGame';
 import { checkPublicHealth, publicApi, parseFormat, timeFormats, type TimeFormat } from './public/publicClient';
@@ -67,6 +68,7 @@ function App() {
     setBackend(''); setDraft(''); setVerified(false); setError(''); setFallback('');
   }
   if(path==='/account')return <AccountPage/>;
+  if(path==='/bots')return <BotGame/>;
   if(path==='/review')return <PublicGame key={'archive:'+params.get('id')} mode="ranked" archiveId={params.get('id')??'invalid'}/>;
   if(path==='/play'){const mode=params.get('mode')==='ranked'?'ranked':'guest';return <PublicGame key={'play:'+mode} mode={mode} requestedFormat={parseFormat(params.get('format'))}/>;}
   const room = path.match(/^\/room\/a\/meetup\/([a-z0-9_-]{1,100})$/i);
@@ -87,7 +89,7 @@ function App() {
       <div className="orbit-home__actions hosted-access">
         <p className="hosted-status" role="status">{backend ? (verified ? 'Private server reached. Ready to connect to a game.' : 'Private tester mode') : publicApi ? (publicReady?'Online chess is ready. Choose your time format.':'Timed chess server is offline or updating.') : 'Public multiplayer is in preparation.'}</p>
         {path !== '/' && !backend && <p className="orbit-home__note">Configure your authorized private server to open a room.</p>}
-        {path==='/'&&publicApi&&<><div className="public-formats" role="group" aria-label="Time format">{(Object.entries(timeFormats) as [TimeFormat,(typeof timeFormats)[TimeFormat]][]).map(([id,format])=><button key={id} type="button" aria-pressed={timeFormat===id} onClick={()=>setTimeFormat(id)}><strong>{format.label}</strong><span>{format.time}</span></button>)}</div><div className="public-home-action"><Link className="orbit-cta orbit-cta--primary" href={'/play?format='+timeFormat}>Play online</Link><span className="public-home-label">Timed casual chess · no sign-in</span></div><div className="account-home-links"><Link className="orbit-cta account-home-ranked" href="/account"><strong>Ranked chess</strong><small>Sign in · Elo · saved games</small></Link><div className="account-home-social"><strong>Social chess</strong><small>Camera + mic + chat · planned</small></div></div></>}
+        {path==='/'&&publicApi&&<><div className="public-formats" role="group" aria-label="Time format">{(Object.entries(timeFormats) as [TimeFormat,(typeof timeFormats)[TimeFormat]][]).map(([id,format])=><button key={id} type="button" aria-pressed={timeFormat===id} onClick={()=>setTimeFormat(id)}><strong>{format.label}</strong><span>{format.time}</span></button>)}</div><div className="public-home-action"><Link className="orbit-cta orbit-cta--primary" href={'/play?format='+timeFormat}>Play online</Link><span className="public-home-label">Timed casual chess · no sign-in</span></div><div className="account-home-links"><Link className="orbit-cta account-home-ranked" href="/account"><strong>Ranked chess</strong><small>Sign in · Elo · saved games</small></Link><Link className="orbit-cta account-home-ranked" href="/bots"><strong>Practice bots</strong><small>Stockfish · 5 levels · unrated</small></Link><div className="account-home-social"><strong>Social chess</strong><small>Camera + mic + chat · planned</small></div></div></>}
         {backend ? <div>
           <Link className="orbit-cta orbit-cta--primary" href="/room/find">Connect</Link>
           <Link className="orbit-cta" href="/room/new?activity=meetup&star=1">Private match</Link>
