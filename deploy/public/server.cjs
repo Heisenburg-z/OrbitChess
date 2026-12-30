@@ -4,7 +4,7 @@ const net=require('node:net');
 const {createLobby,LobbyError,tokenPattern,keyOf,FORMATS}=require('./lobby.cjs');
 const prodOrigin='https://chess.devorbit.co.za';
 const prodHost='chess-api.devorbit.co.za';
-const routes=new Set(['/v1/health','/v1/session','/v1/status','/v1/join','/v1/cancel','/v1/move','/v1/resign','/v1/ready','/v1/draw','/v1/premove']);
+const routes=new Set(['/v1/health','/v1/session','/v1/status','/v1/join','/v1/cancel','/v1/move','/v1/resign','/v1/ready','/v1/draw','/v1/premove','/v1/account/register','/v1/account/login','/v1/account/logout','/v1/account/profile','/v1/account/history','/v1/account/game']);
 function limiter(windowMs,limit,maxKeys=2048,now=Date.now){
   const map=new Map();
   return key=>{
@@ -15,7 +15,7 @@ function limiter(windowMs,limit,maxKeys=2048,now=Date.now){
     if(v.count>=limit)return false;v.count++;return true;
   };
 }
-function makeServer({origin=prodOrigin,edge='local',lobby=createLobby(),now=Date.now}={}){
+function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLobby({accounts}),now=Date.now}={}){
   if(![prodOrigin,'http://127.0.0.1:4300'].includes(origin))throw new Error('Invalid frontend origin.');
   if(!['local','cloudflare'].includes(edge))throw new Error('Invalid public ingress mode.');
   if(edge==='cloudflare'&&origin!==prodOrigin)throw new Error('Public ingress requires the production website.');
@@ -23,6 +23,7 @@ function makeServer({origin=prodOrigin,edge='local',lobby=createLobby(),now=Date
   const preflightRate=limiter(60_000,420,2048,now);
   const sessionRate=limiter(60_000,150,512,now);
   const creationRate=limiter(60_000,8,2048,now);
+  const credentialRate=limiter(60_000,8,2048,now),handleRate=limiter(60_000,8,2048,now);
   function ipOf(req,host){
     if(host===prodHost){
       // Only use this header behind a Cloudflare Tunnel to the loopback-only
@@ -61,7 +62,7 @@ function makeServer({origin=prodOrigin,edge='local',lobby=createLobby(),now=Date
     if(!allow&&!localHealth){json(res,403,{error:'This website is not allowed.'});return;}
     if(!(req.method==='OPTIONS'?preflightRate:ipRate)(ip)){json(res,429,{error:'Too many requests. Try again shortly.'},allow);return;}
     if(req.method==='OPTIONS'){res.writeHead(204,cors);res.end();return;}
-    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true},allow);return;}
+    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true,accounts:!!accounts,ranked:!!accounts,social:false},allow);return;}
     if(req.method!=='POST'){json(res,405,{error:'Method not allowed.'},allow);return;}
     try{
       if(route==='/v1/health')throw new LobbyError('Method not allowed.',405);
@@ -70,7 +71,34 @@ function makeServer({origin=prodOrigin,edge='local',lobby=createLobby(),now=Date
         await parse(req);json(res,200,lobby.createSession(),allow);return;
       }
       const header=req.headers.authorization||'',token=header.startsWith('Bearer ')?header.slice(7):'';
-      if(!tokenPattern.test(token)||!lobby.hasSession(token))throw new LobbyError('Session expired. Start a new game.',401);
+      if(route.startsWith('/v1/account/')){
+        if(!accounts)throw new LobbyError('Player accounts are not available yet. Guest play is still available.',503);
+        const action=route.slice('/v1/account/'.length);
+        if(action==='register'||action==='login'){
+          if(!credentialRate(ip))throw new LobbyError('Too many sign-in attempts. Wait a minute.',429);
+          const body=await parse(req),handle=typeof body.handle==='string'?body.handle.trim().toLowerCase().slice(0,24):'';
+          if(!handleRate(handle))throw new LobbyError('Too many sign-in attempts. Wait a minute.',429);
+          json(res,200,await accounts[action](body),allow);return;
+        }
+        const accountId=accounts.authenticate(token);
+        if(!accountId)throw new LobbyError('Sign in again.',401);
+        if(!sessionRate(keyOf(token)))throw new LobbyError('Too many requests. Try again shortly.',429);
+        const body=await parse(req);
+        if(action==='profile')json(res,200,accounts.profile(accountId),allow);
+        else if(action==='history')json(res,200,accounts.history(accountId,body.offset??0),allow);
+        else if(action==='game')json(res,200,accounts.game(accountId,body.id),allow);
+        else if(action==='logout'){
+          lobby.signOutAccount(token,accountId);accounts.logout(token);json(res,200,{signedOut:true},allow);
+        }
+        return;
+      }
+      if(!tokenPattern.test(token))throw new LobbyError('Session expired. Start a new game.',401);
+      const kind=lobby.accountOf(token);
+      if(kind!==null){
+        const accountId=accounts?.authenticate(token);
+        if(!accountId)throw new LobbyError('Session expired. Sign in or start a guest game.',401);
+        lobby.attachAccount(token,accountId);
+      }else if(!lobby.hasSession(token))throw new LobbyError('Session expired. Start a new game.',401);
       if(!sessionRate(keyOf(token)))throw new LobbyError('Too many requests. Try again shortly.',429);
       const body=await parse(req);
       const action=route.slice('/v1/'.length);
@@ -89,6 +117,11 @@ if(require.main===module){
   const origin=process.env.ORBIT_PUBLIC_FRONTEND_ORIGIN||prodOrigin;
   const edge=process.env.ORBIT_PUBLIC_EDGE||'local';
   // Container is unprivileged. Compose publishes only to the host loopback.
-  const server=makeServer({origin,edge});server.listen(4290,'0.0.0.0',()=>console.log('OrbitChess public casual game service listening on port 4290; host publication must stay loopback.'));
+  let accounts=null;
+  if(process.env.ORBIT_ACCOUNTS_DB){
+    try{process.umask(0o077);accounts=require('./accounts.cjs').openAccounts(process.env.ORBIT_ACCOUNTS_DB);}
+    catch(e){console.error('OrbitChess accounts unavailable; guest lobby remains active.',e.message);}
+  }
+  const server=makeServer({origin,edge,accounts});if(accounts)server.on('close',()=>accounts.close());server.listen(4290,'0.0.0.0',()=>console.log('OrbitChess public casual game service listening on port 4290; host publication must stay loopback.'));
 }
 module.exports={makeServer,limiter};

@@ -6,7 +6,9 @@
   "outputDirectory": "dist/orbitchess-frontend",
   "rewrites": [
     {"source":"/room/:path*","destination":"/index.html"},
-    {"source":"/play","destination":"/index.html"}
+    {"source":"/play","destination":"/index.html"},
+    {"source":"/account","destination":"/index.html"},
+    {"source":"/review","destination":"/index.html"}
   ],
   "headers":[
     {"source":"/(.*)","headers":[

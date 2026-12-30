@@ -4,10 +4,10 @@ export const timeFormats={bullet:{label:'Bullet',time:'1 + 0'},blitz3:{label:'Bl
 export type TimeFormat=keyof typeof timeFormats;
 export const formatName=(format?:TimeFormat|'untimed')=>format&&format!=='untimed'?timeFormats[format].label+' '+timeFormats[format].time:'Untimed';
 export const parseFormat=(value:string|null):TimeFormat=>value&&Object.prototype.hasOwnProperty.call(timeFormats,value)?value as TimeFormat:'rapid';
-export type Result={reason:'checkmate'|'draw'|'resigned'|'disconnected'|'time-limit'|'move-limit'|'timeout'|'agreement'|'not-ready';winner:Color|null};
+export type Result={reason:'server-restart'|'checkmate'|'draw'|'resigned'|'disconnected'|'time-limit'|'move-limit'|'timeout'|'agreement'|'not-ready';winner:Color|null};
 export type Clock={w:number;b:number;incrementMs:number;running:boolean};
 export type Premove={from:Square;to:Square;promotion?:'q'|'r'|'b'|'n'};
-export type Game={id:string;color:Color;fen:string;turn:Color;revision:number;moves:string[];lastMove:{from:Square;to:Square}|null;result:Result|null;format?:TimeFormat|'untimed';ready?:boolean;clock?:Clock|null;drawOffer?:{by:Color;revision:number}|null;premove?:Premove|null};
+export type Game={id:string;color:Color;fen:string;turn:Color;revision:number;moves:string[];lastMove:{from:Square;to:Square}|null;result:Result|null;format?:TimeFormat|'untimed';ready?:boolean;clock?:Clock|null;drawOffer?:{by:Color;revision:number}|null;premove?:Premove|null;ranked?:boolean;whiteName?:string;blackName?:string;saved?:boolean};
 export type State={state:'idle'}|{state:'waiting';format?:TimeFormat|'untimed'}|{state:'game';game:Game};
 const prod='https://chess.devorbit.co.za';
 const origin=typeof location==='undefined'?'':location.origin;
@@ -17,7 +17,7 @@ const tokenKey='orbit-public-session-v1';
 export function readToken(){try{return sessionStorage.getItem(tokenKey)||'';}catch{return '';}}
 export function saveToken(token:string){try{if(token)sessionStorage.setItem(tokenKey,token);else sessionStorage.removeItem(tokenKey);}catch{/* In-memory session still works. */}}
 export class PublicError extends Error { constructor(message:string,readonly status:number){super(message);} }
-async function request<T>(path:string,body?:object,token?:string):Promise<T>{
+export async function request<T>(path:string,body?:object,token?:string):Promise<T>{
   if(!publicApi)throw new PublicError('Online play is available from chess.devorbit.co.za.',0);
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),9000);
   try{
@@ -37,3 +37,18 @@ async function request<T>(path:string,body?:object,token?:string):Promise<T>{
 export async function checkPublicHealth(format:TimeFormat='rapid'){if(!publicApi)return false;try{const result=await request<{publicPlay:boolean;version:number;formats?:string[]}>('health');return result.publicPlay===true&&result.version===1&&result.formats?.includes(format)===true;}catch{return false;}}
 export const newSession=()=>request<{token:string}>('session',{});
 export const command=(action:'status'|'join'|'cancel'|'resign'|'move'|'ready'|'draw'|'premove',token:string,body:object={})=>request<State>(action,body,token);
+
+const accountKey='orbit-player-account-v1';
+export function readAccountToken(){try{return sessionStorage.getItem(accountKey)||'';}catch{return '';}}
+export function saveAccountToken(token:string){try{if(token)sessionStorage.setItem(accountKey,token);else sessionStorage.removeItem(accountKey);}catch{/* no persistent browser secret */}}
+export type Rating={category:'bullet'|'blitz'|'rapid'|'classical';elo:number;played:number;wins:number;losses:number;draws:number};
+export type PlayerProfile={handle:string;joinedAt:number;ratings:Rating[]};
+export type SavedGame={id:string;format:TimeFormat;status:'rated'|'unrated'|'aborted';startedAt:number;endedAt:number;opponent:string;color:Color;winner:Color|null;reason:Result['reason'];plies:number;ratingBefore:number|null;ratingAfter:number|null;ratingChange:number|null};
+export type SavedGameDetail=SavedGame&{moves:string[];fen:string;white:string;black:string};
+export const accountRegister=(handle:string,password:string)=>request<{token:string;profile:PlayerProfile}>('account/register',{handle,password});
+export const accountLogin=(handle:string,password:string)=>request<{token:string;profile:PlayerProfile}>('account/login',{handle,password});
+export const accountProfile=(token:string)=>request<PlayerProfile>('account/profile',{},token);
+export const accountHistory=(token:string,offset=0)=>request<{games:SavedGame[];nextOffset:number|null}>('account/history',{offset},token);
+export const accountGame=(token:string,id:string)=>request<SavedGameDetail>('account/game',{id},token);
+export const accountLogout=(token:string)=>request<{signedOut:boolean}>('account/logout',{},token);
+export async function accountCapability(){try{return (await request<{accounts?:boolean}>('health')).accounts===true;}catch{return false;}}

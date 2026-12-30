@@ -7,11 +7,17 @@ services:
     environment:
       ORBIT_PUBLIC_FRONTEND_ORIGIN: https://chess.devorbit.co.za
       ORBIT_PUBLIC_EDGE: cloudflare
+      ORBIT_ACCOUNTS_DB: /data/accounts.sqlite
+    volumes:
+      - account-data:/data
     restart: unless-stopped
     read_only: true
     tmpfs:
       - /tmp:mode=1777
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 160m
+    mem_limit: 256m
     pids_limit: 60
+
+volumes:
+  account-data:

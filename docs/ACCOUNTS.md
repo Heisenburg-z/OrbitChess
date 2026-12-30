@@ -1,0 +1,102 @@
+# OrbitChess player accounts and ranked beta
+
+The existing anonymous guest lobby stays available. Signed-in players get a separate
+timed queue, a private dashboard, saved games and provisional Elo. No camera, mic,
+chat, public leaderboard or Bot Arena is enabled through these account endpoints.
+The social mode card is a roadmap indicator, not a public video service.
+
+## Install on the existing Ubuntu host
+
+Merge the PR and let Vercel deploy the static frontend. When no games are active:
+
+```bash
+cd ~/Documents/OrbitChess
+git pull --ff-only
+docker compose -f deploy/public/compose.yml up --build -d lobby
+curl --retry 6 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:4290/v1/health
+```
+
+Expected new fields: `"accounts":true,"ranked":true,"social":false`.
+The Compose project adds a private named volume `account-data` mounted at
+`/data`. The SQLite WAL database is `/data/accounts.sqlite`; it never touches
+DevOrbit Hiring or Build databases, the legacy video stack, or the tunnel.
+No database port, paid service or Vercel secret is required. Keep one active
+lobby writer. The tunnel orphan warning is expected; **never use --remove-orphans**.
+The backend image remains non-root with a read-only root filesystem and a
+writable data volume only. The 256 MiB memory limit includes at most two
+concurrent asynchronous scrypt derivations.
+
+If database initialization fails, the lobby still offers guest games and
+advertises `accounts:false`. Inspect lobby logs without printing private tokens
+or player data. Never delete the account-data volume or use `down -v`.
+
+## Account and game rules
+
+- Username/password beta: a pseudonymous username (3–24 letters/digits/underscore)
+  and a password at least 12 characters. No emails or camera data are collected.
+  Passwords are salted scrypt hashes (16-byte salt, N=16384, r=8, p=1); random
+  login tokens are stored only as SHA-256 digests, expire after seven days,
+  and a new login revokes the previous token. The browser stores it in
+  sessionStorage, not in URLs. Sign-out revokes it; an active game must be
+  finished or resigned first. Authorization is checked on every ranked request.
+  There is **no password recovery** in this pilot; do not reuse real passwords.
+  Email verification, recovery, account deletion and anti-abuse tools are
+  milestones before a broader public release.
+- Separate guest and signed-in matchmaking; exactly one seat per account.
+  Signing in on another device can transfer the active account session.
+  Ranked matching is initially FIFO within an identical time format. No rating
+  proximity or public leaderboard yet.
+- Four Elo pools start at 1200: Bullet, Blitz (3+0 and 3+2 share one pool),
+  Rapid and Classical. K=32 and zero-sum rounded deltas. Results are provisional,
+  not FIDE ratings, and no claim of anti-cheat detection is made.
+- A game is eligible after both players have made at least one move. A server
+  checkmate, resignation, mutually agreed draw, chess draw, timeout, or one
+  player's disconnect can count; a never-ready room, pre-move abort, both-player
+  disconnect, session or move limit, and server interruption never affect Elo.
+  The final game ID is unique, and history and both players' rating updates
+  commit in one SQLite transaction; repeated finalization is a no-op.
+- There are 5,000 account slots initially; manage storage and capacity before
+  opening a large service. Guest games are not linked or stored. In a restart,
+  unfinished registered games are marked aborted without changing ratings;
+  their last durably saved moves remain readable. Completed game data,
+  session tokens and ratings persist in the named volume.
+- Only participants can list or review their saved matches. The PGN contains
+  their chosen public usernames and original moves/result. It never includes
+  passwords, tokens, internal IDs, or alternate analysis lines. Full-game
+  analysis and variations work on a saved game, using the same browser-local
+  Stockfish worker.
+
+## Back up the SQLite database
+
+Run from the repository root on Ubuntu. SQLite's online backup includes
+committed WAL data. Use a private destination; the file contains credential
+hashes and private account/game data and must not be committed or sent.
+
+```bash
+umask 077
+mkdir -p ~/orbitchess-backups
+docker compose -f deploy/public/compose.yml exec -T lobby node -e "const {DatabaseSync,backup}=require('node:sqlite');const db=new DatabaseSync('/data/accounts.sqlite',{readOnly:true});backup(db,'/tmp/accounts-backup.sqlite').then(()=>db.close()).catch(e=>{console.error(e.message);process.exit(1)})"
+docker compose -f deploy/public/compose.yml cp lobby:/tmp/accounts-backup.sqlite ~/orbitchess-backups/accounts-$(date +%Y%m%d-%H%M%S).sqlite
+docker compose -f deploy/public/compose.yml exec -T lobby rm -f /tmp/accounts-backup.sqlite
+```
+
+Before any future schema migration, verify a backup in a separate directory,
+never restore into the active database while the lobby is running.
+
+## Test the public flow
+
+1. From two independent browser sessions, open the player dashboard and create
+   different test usernames using newly generated test passwords.
+2. Verify both show four 1200 provisional ratings. Queue the same format, play
+   e4/e5 and resign with Black. White Rapid = 1216; Black Rapid = 1184.
+3. Back to dashboard: match appears for both, with +16/-16 and opponent's
+   username. Reload, open the past game, review it, analyze, download PGN.
+4. Guest mode remains an independent queue and does not change ratings.
+5. Denied credentials/missing session should never expose another player's
+   details. A re-login should transfer, not duplicate, a seat.
+6. Do not use real player data for test fixtures or restart while games are in
+   progress. Social/video remains gated until consent, reporting/blocking,
+   moderation, credential-scoped signaling and cross-network relay are verified.
+
+Run regression tests: `npm test --prefix deploy/public` and
+`node --test scripts/review-model.test.cjs` after the root dependencies are installed.

@@ -2,7 +2,8 @@ FROM node:24-bookworm-slim
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
-COPY lobby.cjs server.cjs ./
+COPY lobby.cjs server.cjs accounts.cjs ./
+RUN mkdir -p /data && chown node:node /data && chmod 700 /data
 USER node
 ENV NODE_ENV=production
 EXPOSE 4290

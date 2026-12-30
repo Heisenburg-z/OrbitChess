@@ -5,7 +5,8 @@ Visitors open https://chess.devorbit.co.za and click Play online. Two waiting
 guests receive opposite colors in one room automatically; no account, invitation,
 Tailscale configuration or pasted server address. The server, not the browser,
 validates turns, legal moves, promotions, revisions, checkmate and draws.
-This first release is anonymous, chess-only, and not rated. It supports server-timed
+Guest play is anonymous, chess-only, and not rated. Signed-in players can
+choose the separate ranked beta when the account database is enabled. It supports server-timed
 Bullet 1+0, Blitz 3+0 or 3+2, Rapid 10+0, and Classical 30+0; each has its own
 matchmaking queue. Timers start once both clients acknowledge readiness. It cannot
 receive chat, camera, microphone, private API messages, bot code or credentials
@@ -75,9 +76,10 @@ Stop just the public connector if needed:
 ```bash
 docker compose --env-file deploy/public/.env.tunnel -f deploy/public/compose.yml -f deploy/public/compose.tunnel.yml stop tunnel
 ```
-The private video app remains untouched. No public games are persistent in beta:
-server restarts discard in-memory rooms; inactive games expire; no ratings,
-profiles or archived game histories are stored. Visitor IP addresses are held
+The private video app remains untouched. Guest games are not persistent:
+server restarts discard in-memory guest rooms and inactive games expire.
+Signed-in ranked beta has a separate durable account and game store; see
+[Accounts and Elo](ACCOUNTS.md). Incomplete ranked games are voided on restart. Visitor IP addresses are held
 transiently in memory for rate limiting, not written to app logs or a database.
 Guest capabilities are shown only to their browser via session storage. Disconnect
 grace is 90 seconds; the queue lease is 10 seconds. Casual beta is capacity limited.
