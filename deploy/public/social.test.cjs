@@ -152,3 +152,26 @@ test('leaderboard pagination does not repeat players and own standing appears ou
   const empty=s.social.leaderboard(null,{category:'rapid',offset:40});assert.equal(empty.total,22);assert.equal(empty.entries.length,0);
  }finally{s.close();}
 });
+
+test('disclosed new signup preference applies after verification and can be switched off; legacy clients stay private',async()=>{
+ const s=store();try{
+  const old=await verified(s,'existing_private');
+  const publicPending=await s.register({handle:'new_public',email:'new_public@example.invalid',password,publicProfile:true});
+  const privatePending=await s.register({handle:'new_private',email:'new_private@example.invalid',password,publicProfile:false});
+  assert.deepEqual(s.social.search(null,{}).players,[]);assert.deepEqual(s.social.leaderboard(null,{}).entries,[]);
+  assert.throws(()=>s.social.viewProfile(null,{handle:'new_public'}),/not found/);
+  const a=s.verify(s.authenticatePending(publicPending.pendingToken),{code:codes.get('new_public@example.invalid')});
+  const b=s.verify(s.authenticatePending(privatePending.pendingToken),{code:codes.get('new_private@example.invalid')});
+  const aid=s.authenticate(a.token),bid=s.authenticate(b.token);
+  assert.deepEqual(s.social.dashboard(aid).privacy,privacy(true,false,false));
+  assert.deepEqual(s.social.dashboard(bid).privacy,privacy(false,false,false));
+  assert.deepEqual(s.social.dashboard(old.id).privacy,privacy(false,false,false));
+  assert.deepEqual(s.social.leaderboard(null,{}).entries.map(x=>x.handle),['new_public']);
+  assert.equal(s.social.viewProfile(null,{handle:'new_public'}).online,null);
+  assert.deepEqual(s.social.viewProfile(null,{handle:'new_public'}).games,[]);
+  s.social.setPrivacy(aid,privacy(false,false,false));
+  const login=await s.login({handle:'new_public',password,publicProfile:true});assert.equal(s.authenticate(login.token),aid);
+  assert.deepEqual(s.social.dashboard(aid).privacy,privacy(false,false,false));assert.deepEqual(s.social.leaderboard(null,{}).entries,[]);
+  await assert.rejects(s.register({handle:'bad_choice',password,email:'bad_choice@example.invalid',publicProfile:'true'}),/visibility/);
+ }finally{s.close();}
+});

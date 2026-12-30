@@ -111,7 +111,11 @@ Run regression tests: `npm test --prefix deploy/public` and
 ### Leaderboards
 
 The public `/leaderboard` page uses the existing SQLite ratings and public
-profile preference; no new migration. Enable **Public player profile** under
+profile preference; no new migration. The new signup form checks public
+profile by default and clearly discloses visibility, with an opt-out before
+email or Google registration. Existing accounts and pending signups are
+unchanged, and old clients that omit this preference remain private. History
+and presence stay private. Enable or disable **Public player profile** under
 Dashboard privacy settings to appear. Verified accounts with no rated games in
 the selected category are listed as unranked, using the provisional 1200 rating.
 Bullet, Blitz (3+0 and 3+2), Rapid and Classical use independent Elo standings.

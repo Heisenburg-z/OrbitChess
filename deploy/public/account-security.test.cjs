@@ -164,3 +164,25 @@ test('credential rotation cancels pending friendly invitations while retaining f
   assert.equal(f.store.social.dashboard(bid).challenges.length,0);
  }finally{f.store.close();}
 });
+
+test('Google registration binds explicit public profile choice without changing existing account privacy',async()=>{
+ const f=fixture();try{
+  const old=await f.verified('old_private');
+  const flow=await f.start('register',claims('newpublic@gmail.com','subject_public'),'',{handle:'google_public',publicProfile:true});
+  const result=await f.finish({...flow,publicProfile:false});const aid=f.store.authenticate(result.token);
+  assert.deepEqual(f.store.social.dashboard(aid).privacy,{profile:true,history:false,presence:false});
+  assert.deepEqual(f.store.social.leaderboard(null,{}).entries.map(r=>r.handle),['google_public']);
+  const privateFlow=await f.start('register',claims('newprivate@gmail.com','subject_private'),'',{handle:'google_private',publicProfile:false});
+  const privateResult=await f.finish({...privateFlow,publicProfile:true});const bid=f.store.authenticate(privateResult.token);
+  assert.deepEqual(f.store.social.dashboard(bid).privacy,{profile:false,history:false,presence:false});
+  // Existing linked accounts ignore the registration preference; privacy remains unchanged.
+  f.store.social.setPrivacy(aid,{profile:false,history:false,presence:false});
+  const signed=await f.finish(await f.start('register',claims('newpublic@gmail.com','subject_public'),'',{handle:'google_public',publicProfile:true}));
+  assert.equal(f.store.authenticate(signed.token),aid);
+  assert.deepEqual(f.store.social.dashboard(aid).privacy,{profile:false,history:false,presence:false});
+  const linked=await f.finish(await f.start('link',claims('old_private@gmail.com','subject_old'),old.token,{password,publicProfile:true}),old.token);
+  assert.deepEqual(f.store.social.dashboard(f.store.authenticate(linked.token)).privacy,{profile:false,history:false,presence:false});
+  assert.deepEqual(f.store.social.leaderboard(null,{}).entries,[]);
+  await assert.rejects(f.start('register',claims('invalidchoice@gmail.com','subject_invalid'),'',{handle:'bad_choice',publicProfile:'true'}),/visibility/);
+ }finally{f.store.close();}
+});
