@@ -1,8 +1,7 @@
 # OrbitChess player accounts and ranked beta
 
 The existing anonymous guest lobby stays available. Signed-in players get a separate
-timed queue, a private dashboard, saved games and provisional Elo. No camera, mic,
-chat, public leaderboard or Bot Arena is enabled through these account endpoints.
+timed queue, a private dashboard, saved games and provisional Elo. Ranked text chat includes mute, block and report controls. No camera, mic, public leaderboard or Bot Arena is enabled through these account endpoints.
 The social mode card is a roadmap indicator, not a public video service.
 
 ## Install on the existing Ubuntu host
@@ -16,7 +15,7 @@ docker compose -f deploy/public/compose.yml up --build -d lobby
 curl --retry 6 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:4290/v1/health
 ```
 
-Expected fields: `"accounts":true,"ranked":true,"social":false,"emailVerification":true`.
+Expected fields: `"accounts":true,"ranked":true,"social":false,"emailVerification":true,"rankedChat":true`.
 New enrollment additionally needs `"mailConfigured":true`; see the SMTP guide.
 The Compose project adds a private named volume `account-data` mounted at
 `/data`. The SQLite WAL database is `/data/accounts.sqlite`; it never touches
@@ -45,11 +44,11 @@ or player data. Never delete the account-data volume or use `down -v`.
   proofs use a separate secret key and 15-minute expiry, five attempts,
   one-minute resend cooldown and per-recipient/account/service send limits.
   Email is not displayed to opponents or used for marketing. Password recovery,
-  account deletion and anti-abuse tools are future milestones.
+  account deletion and stronger anti-abuse tooling are future milestones.
   See [Email verification and practice bots](EMAIL_AND_BOTS.md) for setup.
 - Separate guest and signed-in matchmaking; exactly one seat per account.
   Signing in on another device can transfer the active account session.
-  Ranked matching is initially FIFO within an identical time format. No rating
+  Ranked matching is initially FIFO within an identical time format, skipping blocked pairs. No rating
   proximity or public leaderboard yet.
 - Four Elo pools start at 1200: Bullet, Blitz (3+0 and 3+2 share one pool),
   Rapid and Classical. K=32 and zero-sum rounded deltas. Results are provisional,
@@ -75,7 +74,7 @@ or player data. Never delete the account-data volume or use `down -v`.
 
 Run from the repository root on Ubuntu. SQLite's online backup includes
 committed WAL data. Use a private destination; the file contains credential
-hashes, private email addresses and account/game data and must not be committed or sent.
+hashes, private email addresses and account/game/moderation data and must not be committed or sent.
 
 ```bash
 umask 077
@@ -100,7 +99,8 @@ never restore into the active database while the lobby is running.
 4. Guest mode remains an independent queue and does not change ratings.
 5. Denied credentials/missing session should never expose another player's
    details. A re-login should transfer, not duplicate, a seat.
-6. Do not use real player data for test fixtures or restart while games are in
+6. See [Ranked chat and moderation](RANKED_CHAT.md) for the chat smoke test and moderation workflow.
+7. Do not use real player data for test fixtures or restart while games are in
    progress. Social/video remains gated until consent, reporting/blocking,
    moderation, credential-scoped signaling and cross-network relay are verified.
 

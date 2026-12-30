@@ -8,9 +8,7 @@ validates turns, legal moves, promotions, revisions, checkmate and draws.
 Guest play is anonymous, chess-only, and not rated. Signed-in players can
 choose the separate ranked beta when the account database is enabled. It supports server-timed
 Bullet 1+0, Blitz 3+0 or 3+2, Rapid 10+0, and Classical 30+0; each has its own
-matchmaking queue. Timers start once both clients acknowledge readiness. It cannot
-receive chat, camera, microphone, private API messages, bot code or credentials
-from another DevOrbit service. The existing private video pilot is unchanged.
+matchmaking queue. Timers start once both clients acknowledge readiness. Guest matches cannot receive chat. Verified ranked matches have limited text chat with safety controls; neither public mode receives camera, microphone, private API messages, uploaded bot code or credentials from another DevOrbit service. The existing private video pilot is unchanged.
 
 ## Start only the public lobby locally
 
@@ -114,9 +112,9 @@ undo or reset the hypothetical line. The original game and PGN never change.
 Source, matching NNUE and GPL license are served
 under /engine/ with pinned checksums. No additional CPU use on the Ubuntu lobby.
 
-No public video/chat until authenticated identity, report/block/skip, moderation,
+No public video until authenticated identity, report/block/skip, moderation,
 age/consent protections and scoped public RTC relay are separately implemented.
-No paid provider or new VPS required for this initial light service.
+No paid provider or new VPS required for this initial light service. See [ranked chat and moderation](RANKED_CHAT.md) for the match-only text chat beta.
 
 ## Next mode: Bot Arena
 

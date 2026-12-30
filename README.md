@@ -2,7 +2,7 @@
 
 An independent DevOrbit Build community fork of [Chessroulette](https://github.com/movesthatmatter/chessroulette), licensed under MIT. Original copyright and license remain in [LICENSE](LICENSE).
 
-**Status:** [OrbitChess](https://chess.devorbit.co.za/) offers public guest chess and a verified-account ranked beta with saved games, unrated Stockfish practice bots and browser-side analysis when its account database is enabled. Social video is private-testing only. See [public play](docs/PUBLIC_PLAY.md) and [accounts](docs/ACCOUNTS.md), and [email verification and bots](docs/EMAIL_AND_BOTS.md).
+**Status:** [OrbitChess](https://chess.devorbit.co.za/) offers public guest chess and a verified-account ranked beta with saved games and private match text chat, unrated Stockfish practice bots and browser-side analysis when its account database is enabled. Social video is private-testing only. See [public play](docs/PUBLIC_PLAY.md) and [accounts](docs/ACCOUNTS.md), and [email verification and bots](docs/EMAIL_AND_BOTS.md), and [ranked chat and moderation](docs/RANKED_CHAT.md).
 
 See [the contributor roadmap](docs/ROADMAP.md) for the initial work packages. Contributions are voluntary and separate from recruitment and paid client work.
 

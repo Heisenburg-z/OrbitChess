@@ -32,6 +32,7 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
   }
   function sweep(){
     const time=now();
+    try{accounts?.safety.cleanup();}catch{/* moderation storage must not interrupt play */}
     for(const [id,entry] of queue){
       const s=sessions.get(id);
       if(!s||time-entry.joinedAt>=queueMs||time-s.lastSeen>=queueLeaseMs){queue.delete(id);}
@@ -62,7 +63,15 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
         if(registered&&!accounts)continue;
         const candidates=[...queue].filter(([id,entry])=>entry.format===format&&!!sessions.get(id)?.accountId===registered).map(([id])=>id);
         while(candidates.length>=2&&games.size<maxRooms){
-          const a=candidates.shift(),b=candidates.shift(),sa=sessions.get(a),sb=sessions.get(b);
+          const a=candidates.shift(),sa=sessions.get(a);
+          if(!sa||sa.gameId){queue.delete(a);continue;}
+          // Search past incompatible pairs, retaining their queue entries.
+          // A blocked player cannot force a rematch or starve other pairings.
+          let index=-1;
+          try{index=candidates.findIndex(b=>{const sb=sessions.get(b);return sb&&!sb.gameId&&(!registered||sa.accountId!==sb.accountId&&!accounts.safety.incompatible(sa.accountId,sb.accountId));});}
+          catch{break;}
+          if(index<0)continue;
+          const [b]=candidates.splice(index,1),sb=sessions.get(b);
           if(!sa||!sb||sa.gameId||sb.gameId){queue.delete(a);queue.delete(b);continue;}
           if(registered&&sa.accountId===sb.accountId){queue.delete(b);continue;}
           const id=randomBytes(18).toString('base64url'),[white,black]=chooseWhite()?[a,b]:[b,a];
@@ -79,7 +88,7 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
           queue.delete(a);queue.delete(b);
           games.set(id,{id,white,black,format,chess,revision:0,pairedAt:time,ranked,saved:false,
             startedAt:control?null:time,turnStartedAt:time,ready:new Set(),clock:control?{w:control.baseMs,b:control.baseMs,incrementMs:control.incrementMs}:null,
-            result:null,finishedAt:null,lastMove:null,drawOffer:null,premoves:{w:null,b:null},lastOffer:{w:-Infinity,b:-Infinity}});
+            result:null,finishedAt:null,lastMove:null,drawOffer:null,chat:ranked?{version:0,messages:[],muted:new Set(),sent:{w:[],b:[]},counts:{w:0,b:0}}:null,premoves:{w:null,b:null},lastOffer:{w:-Infinity,b:-Infinity}});
           sa.gameId=id;sb.gameId=id;
         }
       }
@@ -99,9 +108,45 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
   function view(id,s){
     const g=s.gameId?games.get(s.gameId):null, side=g&&color(g,id);
     if(g&&side){settleClock(g,now());persistResult(g);return {state:'game',game:{id:g.id,color:side,fen:g.chess.fen(),turn:g.chess.turn(),revision:g.revision,moves:g.chess.history(),lastMove:g.lastMove,result:g.result,format:g.format,
-      ready:g.startedAt!==null||g.ready.has(side),clock:g.clock?{...g.clock,running:g.startedAt!==null&&!g.result}:null,drawOffer:g.drawOffer,premove:g.premoves[side],...(g.ranked?{ranked:true,whiteName:g.ranked.white,blackName:g.ranked.black,saved:g.saved}:{} )}};}
+      ready:g.startedAt!==null||g.ready.has(side),clock:g.clock?{...g.clock,running:g.startedAt!==null&&!g.result}:null,drawOffer:g.drawOffer,premove:g.premoves[side],...(g.ranked?{ranked:true,whiteName:g.ranked.white,blackName:g.ranked.black,saved:g.saved,chat:chatView(g,side)}:{} )}};}
     if(queue.has(id))return {state:'waiting',format:queue.get(id).format};
     return {state:'idle'};
+  }
+  function chatView(g,side){
+    if(!g.chat||!accounts?.safety)return undefined;
+    const me=side==='w'?g.ranked.whiteId:g.ranked.blackId,opponent=side==='w'?g.ranked.blackId:g.ranked.whiteId;
+    try{
+      const blocked=accounts.safety.blocked(me,opponent),closed=accounts.safety.incompatible(me,opponent);
+      const muted=g.chat.muted.has(side),suspended=accounts.safety.suspended(me),otherSuspended=accounts.safety.suspended(opponent);
+      return {version:g.chat.version,messages:g.chat.messages.filter(m=>m.by===side||!muted&&!closed&&!otherSuspended).slice(-20).map(({id,by,text})=>({id,by,text})),
+        muted,blocked,reported:accounts.safety.reported(g.id,me),canSend:!g.result&&g.startedAt!==null&&!closed&&!suspended&&!otherSuspended&&g.chat.counts[side]<50,suspended};
+    }catch{return {version:g.chat.version,messages:[],muted:false,blocked:false,reported:false,canSend:false,unavailable:true};}
+  }
+  function chat(token,body){
+    sweep();const {id,s}=auth(token),g=gameFor(id,s),side=color(g,id);
+    if(!s.accountId||!g.ranked||!g.chat||!accounts?.safety)throw new LobbyError('Chat is for verified ranked players only.',403);
+    if(body.gameId!==g.id)throw new LobbyError('The match changed.',409);
+    const me=s.accountId,opponent=side==='w'?g.ranked.blackId:g.ranked.whiteId;
+    if(body.action==='mute'){
+      if(typeof body.muted!=='boolean')throw new LobbyError('Invalid mute setting.');
+      if(body.muted)g.chat.muted.add(side);else g.chat.muted.delete(side);
+    }else if(body.action==='block'){
+      accounts.safety.block(me,opponent);g.chat.muted.add(side);
+    }else if(body.action==='report'){
+      const evidence=g.chat.messages.filter(m=>m.by===other(side)).slice(-20).map(({text,id})=>({text,id}));
+      accounts.safety.report(g.id,me,opponent,body.reason,evidence);
+    }else if(body.action==='send'){
+      if(typeof body.messageId!=='string'||!/^[a-zA-Z0-9_-]{16,64}$/.test(body.messageId))throw new LobbyError('Invalid message.');
+      if(g.chat.messages.some(m=>m.by===side&&m.id===body.messageId))return view(id,s);
+      const text=typeof body.text==='string'?body.text.trim():'';
+      if(!text||[...text].length>200||Buffer.byteLength(text)>600||/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(text))throw new LobbyError('Enter 1–200 characters without control characters.');
+      if(!chatView(g,side)?.canSend)throw new LobbyError('Chat is unavailable in this match.',409);
+      const time=now(),recent=g.chat.sent[side].filter(t=>time-t<10000);
+      if(recent.length>=4||recent.length&&time-recent.at(-1)<1000)throw new LobbyError('Slow down before sending another message.',429);
+      g.chat.sent[side]=[...recent,time];g.chat.counts[side]++;
+      g.chat.messages.push({id:body.messageId,by:side,text});
+    }else throw new LobbyError('Invalid chat action.');
+    g.chat.version++;return view(id,s);
   }
   function createSession(){
     sweep();
@@ -251,6 +296,6 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
     return view(id,s);
   }
   function resign(token){sweep();const {id,s}=auth(token);const g=gameFor(id,s);settleClock(g,now());if(!g.result)complete(g,'resigned',other(color(g,id)));return view(id,s);}
-  return {createSession,attachAccount,signOutAccount,accountOf,status,join,cancel,ready,move,premove,draw,resign,sweep,hasSession:token=>tokenPattern.test(token)&&sessions.has(keyOf(token))};
+  return {createSession,attachAccount,signOutAccount,accountOf,status,join,cancel,ready,move,premove,draw,resign,chat,sweep,hasSession:token=>tokenPattern.test(token)&&sessions.has(keyOf(token))};
 }
 module.exports={createLobby,LobbyError,tokenPattern,keyOf,FORMATS};
