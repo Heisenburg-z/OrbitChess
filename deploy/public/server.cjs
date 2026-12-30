@@ -24,8 +24,17 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
   const ipRate=limiter(60_000,360,2048,now);
   const preflightRate=limiter(60_000,420,2048,now);
   const sessionRate=limiter(60_000,150,512,now);
-  const arenaRate=limiter(60_000,120,512,now);
-  const arenaIpRate=limiter(60_000,360,2048,now),arenaGlobalRate=limiter(60_000,3000,1,now),arenaCreationRate=limiter(60_000,8,2048,now);
+  // Credential lookup is deliberately before admission to any shared Arena
+  // bucket. Exhausting the anonymous or non-game budget must not forfeit a
+  // legitimate bot's timed game. Every lane has its own bounded rate map.
+  const arenaAnonymousIpRate=limiter(60_000,360,2048,now),arenaAnonymousGlobalRate=limiter(60_000,3000,1,now);
+  const arenaPreflightIpRate=limiter(60_000,420,2048,now),arenaPreflightGlobalRate=limiter(60_000,3000,1,now);
+  const arenaControlIpRate=limiter(60_000,360,2048,now),arenaControlGlobalRate=limiter(60_000,3000,1,now);
+  const arenaOwnerRate=limiter(60_000,120,512,now),arenaCreationRate=limiter(60_000,8,2048,now);
+  const arenaBotControlRate=limiter(60_000,30,512,now);
+  const arenaBotStatusRate=limiter(60_000,120,512,now),arenaBotMoveRate=limiter(60_000,240,512,now);
+  const arenaAnonymousAllowed=ip=>arenaAnonymousIpRate(ip)&&arenaAnonymousGlobalRate('anonymous');
+  const arenaControlAllowed=ip=>arenaControlIpRate(ip)&&arenaControlGlobalRate('control');
   const creationRate=limiter(60_000,8,2048,now);
   const credentialRate=limiter(60_000,8,2048,now),handleRate=limiter(60_000,8,2048,now);
   function ipOf(req,host){
@@ -68,7 +77,9 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
     // existing origin restriction. Engine keys cannot be used as human tokens.
     if(engine&&req.headers.origin!==undefined){json(res,403,{error:'Use a server-side bot client.'});return;}
     if(!allow&&!localHealth&&!engine){json(res,403,{error:'This website is not allowed.'});return;}
-    const withinRate=arenaRoute?arenaIpRate(ip)&&arenaGlobalRate('arena'):(req.method==='OPTIONS'?preflightRate:ipRate)(ip);
+    // Arena POST admission occurs after authentication below. OPTIONS and
+    // incorrect methods cannot borrow any authenticated or human capacity.
+    const withinRate=arenaRoute?(req.method==='POST'||(req.method==='OPTIONS'&&!engine?arenaPreflightIpRate(ip)&&arenaPreflightGlobalRate('preflight'):arenaAnonymousAllowed(ip))):(req.method==='OPTIONS'?preflightRate:ipRate)(ip);
     if(!withinRate){json(res,429,{error:'Too many requests. Try again shortly.'},allow);return;}
     if(req.method==='OPTIONS'&&!engine){res.writeHead(204,cors);res.end();return;}
     if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true,gameIdRequired:true,accounts:!!accounts,ranked:!!accounts,social:false,rankedChat:!!accounts?.safety,playerDirectory:!!accounts?.social,leaderboards:!!accounts?.social,headToHead:!!accounts?.social,botArena:!!accounts?.botArena,playerFriends:!!accounts?.social,emailVerification:true,mailConfigured:!!accounts?.mailConfigured,passwordRecovery:!!accounts?.authSecurity?.passwordRecovery,emailLogin:!!accounts,signupPublicProfiles:!!accounts,googleSignIn:!!accounts?.authSecurity?.googleConfigured},allow);return;}
@@ -82,11 +93,24 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
       const header=req.headers.authorization||'',token=header.startsWith('Bearer ')?header.slice(7):'';
       if(arenaRoute){
         const arena=accounts?.botArena;
-        if(!arena)throw new LobbyError('Bot Arena pilot is not enabled.',503);
+        if(!arena){
+          if(!arenaAnonymousAllowed(ip))throw new LobbyError('Arena request limit reached.',429);
+          throw new LobbyError('Bot Arena pilot is not enabled.',503);
+        }
         const action=route.split('/').pop();
         const identity=engine?arena.auth(token):accounts.authenticate(token);
-        if(!identity)throw new LobbyError(engine?'Invalid bot key.':'Sign in again.',401);
-        if(!arenaRate((engine?'bot:':'owner:')+identity))throw new LobbyError('Arena request limit reached.',429);
+        if(!identity){
+          if(!arenaAnonymousAllowed(ip))throw new LobbyError('Arena request limit reached.',429);
+          throw new LobbyError(engine?'Invalid bot key.':'Sign in again.',401);
+        }
+        // Move and status traffic have separate per-bot budgets, with no
+        // shared IP/global gate: another bot, an owner, or even this bot's
+        // polling cannot use its reserved move capacity. Authentication and
+        // the normal body/game/turn/legal-move checks still apply.
+        const admitted=engine&&action==='move'?arenaBotMoveRate(identity):
+          engine&&action==='status'?arenaBotStatusRate(identity):
+          arenaControlAllowed(ip)&&(engine?arenaBotControlRate(identity):arenaOwnerRate(identity));
+        if(!admitted)throw new LobbyError('Arena request limit reached.',429);
         if(!engine&&['register','rotate','revoke'].includes(action)&&!arenaCreationRate(ip))throw new LobbyError('Try again in a minute.',429);
         const body=await parse(req);
         // A key can be rotated while an HTTP body is arriving.

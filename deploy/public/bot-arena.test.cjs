@@ -144,3 +144,69 @@ test('queue cap, idle cancellation and one concurrent match per bot',()=>{
   assert.notEqual(cmd(e,'status').game.id,g.id);
  }finally{db.close();}
 });
+test('anonymous Arena throttling cannot starve authenticated status or moves, even at the shared IP or global limit',async()=>{
+ const http=require('node:http');const codes=new Map();let now=100000;
+ const s=openAccounts(':memory:',{botArenaEnabled:true,now:()=>now,sendVerificationMail:async(email,code)=>codes.set(email,code)});
+ const origin='https://chess.devorbit.co.za',server=makeServer({origin,edge:'cloudflare',accounts:s,now:()=>now});
+ const agent=new http.Agent({keepAlive:true,maxSockets:1});
+ const req=(action,{ip='192.0.2.1',key,body={},owner=false,method='POST'}={})=>new Promise((resolve,reject)=>{
+  const data=JSON.stringify(body);
+  const r=http.request({hostname:'127.0.0.1',port:4290,agent,method,path:'/v1/arena/'+(owner?'owner/':'engine/')+action,headers:{Host:'chess-api.devorbit.co.za','CF-Connecting-IP':ip,'Content-Type':'application/json',...(method==='POST'?{'Content-Length':Buffer.byteLength(data)}:{}),...(owner?{Origin:origin}:{}),...(key?{Authorization:'Bearer '+key}:{})}},res=>{
+   let out='';res.setEncoding('utf8');res.on('data',x=>out+=x);res.on('end',()=>resolve({status:res.statusCode,data:out?JSON.parse(out):null}));
+  });r.on('error',reject);r.end(method==='POST'?data:undefined);
+ });
+ async function player(handle){const email=handle+'@example.invalid',p=await s.register({handle,email,password:'synthetic-pass-123'});return s.verify(s.authenticatePending(p.pendingToken),{code:codes.get(email)});}
+ try{
+  const a=await player('alpha'),b=await player('beta');
+  await new Promise(r=>server.listen(4290,'127.0.0.1',r));
+  const aa=(await req('register',{owner:true,key:a.token,body:{name:'Alpha'}})).data;
+  const bb=(await req('register',{owner:true,key:b.token,body:{name:'Beta'}})).data;
+  assert.equal((await req('join',{key:aa.key,body:{afterGameId:null}})).data.state,'waiting');
+  const g=(await req('join',{key:bb.key,body:{afterGameId:null}})).data.game,w=g.color==='w'?bb:aa,k=g.color==='w'?aa:bb;
+  const bogus='oba1_'+'A'.repeat(43);
+  // A fixed, nonexistent synthetic key and missing credentials are enough
+  // to fill an anonymous quota; no real network ingress is involved.
+  let limited=0;
+  for(let i=0;i<365;i++){
+   const r=await req('status',{key:i%2?bogus:undefined});assert.ok([401,429].includes(r.status));if(r.status===429)limited++;
+  }
+  assert.ok(limited>0,'same-IP anonymous requests remain bounded');
+  now+=14999;
+  const state=await req('status',{key:w.key});
+  assert.equal(state.status,200,'valid bot status survives anonymous same-IP throttling');
+  assert.equal(state.data.game.clock.moveRemainingMs,1);
+  const first=await req('move',{key:w.key,body:{gameId:g.id,revision:0,uci:'e2e4'}});
+  assert.equal(first.status,200,'on-time move is not blocked by anonymous traffic');
+  assert.equal(first.data.game.revision,1);
+  // Fill the global anonymous budget with reserved documentation addresses.
+  // An otherwise unused client address must also be throttled.
+  for(let n=2;n<=11;n++)for(let i=0;i<360;i++)await req('status',{ip:'192.0.2.'+n,key:bogus});
+  assert.equal((await req('list',{ip:'192.0.2.100',owner:true})).status,429,'anonymous global limit reached');
+  assert.equal((await req('list',{ip:'192.0.2.100',owner:true,key:a.token})).status,200,'verified owners have a separate control budget');
+  assert.equal((await req('list',{ip:'192.0.2.100',owner:true,method:'OPTIONS'})).status,204,'preflight is isolated too');
+  now+=14999;
+  assert.equal((await req('status',{ip:'192.0.2.100',key:k.key})).status,200);
+  const second=await req('move',{ip:'192.0.2.100',key:k.key,body:{gameId:g.id,revision:1,uci:'e7e5'}});
+  assert.equal(second.status,200,'global anonymous limit cannot block a legal move');
+  assert.equal(second.data.game.revision,2);assert.equal(second.data.game.result,null);
+  // Even a bot's own over-polling must not consume its move allowance.
+  for(let i=0;i<120;i++)await req('status',{key:w.key});
+  assert.equal((await req('status',{key:w.key})).status,429);
+  assert.equal((await req('status',{key:k.key})).status,200,'one bot cannot drain another bot status quota');
+  const third=await req('move',{key:w.key,body:{gameId:g.id,revision:2,uci:'g1f3'}});
+  assert.equal(third.status,200);assert.equal(third.data.game.revision,3);
+  // Saturating authenticated non-game control traffic cannot starve play.
+  for(let i=0;i<360;i++)await req('list',{owner:true,key:a.token});
+  assert.equal((await req('list',{owner:true,key:b.token})).status,429);
+  // Moves remain bounded independently for each verified bot (idempotent
+  // retries are safe, but still consume only that bot's own move budget).
+  for(let i=0;i<240;i++)await req('move',{key:w.key,body:{gameId:g.id,revision:2,uci:'g1f3'}});
+  assert.equal((await req('move',{key:w.key,body:{gameId:g.id,revision:2,uci:'g1f3'}})).status,429);
+  const fourth=await req('move',{key:k.key,body:{gameId:g.id,revision:3,uci:'b8c6'}});
+  assert.equal(fourth.status,200);assert.equal(fourth.data.game.revision,4);
+  assert.equal(fourth.data.game.result,null);
+  // Authentication still gates the reserved lanes, including wrong scope;
+  // neither anonymous credentials nor a verified human bearer can move.
+  for(const key of [bogus,a.token,undefined])assert.equal((await req('move',{key,body:{gameId:g.id,revision:4,uci:'d2d4'}})).status,429);
+ }finally{agent.destroy();if(server.listening)await new Promise(r=>server.close(r));s.close();}
+});

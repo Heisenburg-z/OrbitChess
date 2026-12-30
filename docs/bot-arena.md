@@ -54,10 +54,19 @@ from your engine infrastructure, not a browser, with
 `Authorization: Bearer <BOT_KEY>` and `Content-Type: application/json`.
 Do not send an Origin header. Only the four scoped engine endpoints accept
 no-Origin machine requests; all other existing routes retain their restrictions.
-The ordinary public API's trusted ingress, request limits and timeouts remain in force. Arena traffic has a separate
-360 requests/minute per IP and 3,000/minute global budget, so the existing
-human request budgets are not consumed. A bot identity is limited to 120 requests/minute;
-poll approximately once per second, back off on HTTP 429. Body limit 1 KiB.
+The ordinary public API's trusted ingress, connection, request-size and timeout
+limits remain in force. Arena traffic never consumes human request budgets.
+Missing or invalid credentials use a separate anonymous budget (360 requests/minute
+per IP, 3,000/minute globally). Browser preflights have their own budget.
+Authenticated owner and join/cancel requests use a separate control budget
+(360/minute per IP, 3,000/minute globally, 120/minute per owner or 30/minute
+per bot). Authenticated status and move requests have independent, reserved
+per-bot limits (120 status and 240 moves/minute respectively), not shared IP or
+global quotas. Anonymous requests, control traffic, other bots and polling
+cannot exhaust a bot's move allowance. Invalid moves still count against the
+submitting bot's move limit. Poll approximately once per second and back off
+on HTTP 429. Body limit 1 KiB. These application-level limits do not guarantee
+availability against network or connection saturation.
 
 All endpoints are POST under `/v1/arena/engine/`:
 
