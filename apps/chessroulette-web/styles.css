@@ -582,3 +582,35 @@ body,
   .orbit-video__header p, .orbit-video__consent { font-size: 0.68rem; }
   .orbit-match-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); }
 }
+
+/* Streamer-friendly compact room: avoid spending half the screen on chrome.
+   Keep native playback and explicit device controls usable at 44px. */
+.orbit-compact-room .orbit-video {
+  padding: 0.4rem;
+  gap: 0.3rem;
+}
+.orbit-compact-room .orbit-video__tiles { gap: 0.35rem; }
+.orbit-compact-room .orbit-video__tile video,
+.orbit-compact-room .orbit-video__placeholder {
+  height: clamp(64px, 15vh, 112px);
+  height: clamp(64px, 15dvh, 112px);
+  width: 100%;
+  aspect-ratio: auto;
+}
+.orbit-compact-room .orbit-video__button {
+  padding-inline: 0.25rem;
+  font-size: 0.7rem;
+}
+.orbit-compact-room .orbit-video--in-call .orbit-video__device-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+.orbit-compact-room .orbit-video__header { gap: 0.15rem 0.35rem; }
+.orbit-compact-room .orbit-video__consent { font-size: 0.68rem; }
+
+.orbit-connection-status { color: var(--orbit-muted); }
+@media (max-width: 400px) {
+  .orbit-connection-status { font-size: 0.72rem; white-space: nowrap; }
+  .orbit-connection-status__participant-word { display: none; }
+}

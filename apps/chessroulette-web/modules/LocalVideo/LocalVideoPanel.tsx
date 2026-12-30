@@ -313,7 +313,7 @@ export function LocalVideoPanel({ roomId, userId }: { roomId: string; userId: st
   }
 
   return (
-    <section className="orbit-video" aria-label="Private video call">
+    <section className={`orbit-video${inCall ? ' orbit-video--in-call' : ''}`} aria-label="Private video call">
       <div className="orbit-video__header">
         <h2>Private video</h2>
         <p role="status" aria-live="polite">
@@ -347,13 +347,14 @@ export function LocalVideoPanel({ roomId, userId }: { roomId: string; userId: st
           aria-pressed={micOn} className="orbit-video__button">
           {micOn ? 'Mute microphone' : 'Enable microphone'}
         </button>
+        {inCall && (
+          <button type="button" onClick={() => dispose('Video ended. Camera and microphone released.')}
+            className="orbit-video__button orbit-video__button--leave">Leave video</button>
+        )}
       </div>
-      <p className="orbit-video__consent">Camera and mic start off. Preview privately, then join to share enabled devices. You can join without devices.</p>
+      {!inCall && <p className="orbit-video__consent">Camera and mic start off. Preview privately, then join to share enabled devices. You can join without devices.</p>}
       {notice && <p role="alert" className="orbit-video__notice">{notice}</p>}
-      {inCall ? (
-        <button type="button" onClick={() => dispose('Video ended. Camera and microphone released.')}
-          className="orbit-video__button orbit-video__button--leave">Leave video</button>
-      ) : (
+      {!inCall && (
         <div className="orbit-video__join-controls">
           <button type="button" disabled={pending} onClick={join}
             className="orbit-video__button orbit-video__button--join">
