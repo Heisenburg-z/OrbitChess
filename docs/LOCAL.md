@@ -204,7 +204,7 @@ This checks the homepage, guest-only auth, two independent test clients joining 
 docker compose --env-file deploy/local/.env -f deploy/local/compose.yml exec -T -e ORBITCHESS_SMOKE_WEB_URL=http://web:4200 movex node scripts/local-matchmaking-smoke.cjs
 ```
 
-Neither script is a browser/camera test. Use the two independent browser profiles above for the actual UI.
+Neither script is a browser/camera test. Use the two independent browser profiles above for the actual UI, or follow the [two-browser private-match test checklist](TWO_BROWSER_PRIVATE_MATCH_TEST.md) for simulated fake-media testing.
 
 ## Stop without deleting your database
 
