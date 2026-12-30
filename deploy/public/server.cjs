@@ -1,0 +1,94 @@
+'use strict';
+const http=require('node:http');
+const net=require('node:net');
+const {createLobby,LobbyError,tokenPattern,keyOf}=require('./lobby.cjs');
+const prodOrigin='https://chess.devorbit.co.za';
+const prodHost='chess-api.devorbit.co.za';
+const routes=new Set(['/v1/health','/v1/session','/v1/status','/v1/join','/v1/cancel','/v1/move','/v1/resign']);
+function limiter(windowMs,limit,maxKeys=2048,now=Date.now){
+  const map=new Map();
+  return key=>{
+    const time=now();
+    for(const [k,v] of map)if(v.until<=time)map.delete(k);
+    let v=map.get(key);
+    if(!v){if(map.size>=maxKeys)return false;v={until:time+windowMs,count:0};map.set(key,v);}
+    if(v.count>=limit)return false;v.count++;return true;
+  };
+}
+function makeServer({origin=prodOrigin,edge='local',lobby=createLobby(),now=Date.now}={}){
+  if(![prodOrigin,'http://127.0.0.1:4300'].includes(origin))throw new Error('Invalid frontend origin.');
+  if(!['local','cloudflare'].includes(edge))throw new Error('Invalid public ingress mode.');
+  if(edge==='cloudflare'&&origin!==prodOrigin)throw new Error('Public ingress requires the production website.');
+  const ipRate=limiter(60_000,180,2048,now);
+  const preflightRate=limiter(60_000,240,2048,now);
+  const sessionRate=limiter(60_000,90,512,now);
+  const creationRate=limiter(60_000,8,2048,now);
+  function ipOf(req,host){
+    if(host===prodHost){
+      // Only use this header behind a Cloudflare Tunnel to the loopback-only
+      // listener. Never trust client-supplied X-Forwarded-For.
+      if(edge!=='cloudflare')return null;
+      const ip=req.headers['cf-connecting-ip'];
+      return typeof ip==='string'&&net.isIP(ip)?ip:null;
+    }
+    if(!['127.0.0.1:4290','localhost:4290'].includes(host))return null;
+    return req.socket.remoteAddress||'local';
+  }
+  const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Max-Age':'600','Vary':'Origin'};
+  function json(res,status,value,allow=false){
+    if(res.headersSent)return;
+    res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(allow?cors:{})});
+    res.end(JSON.stringify(value));
+  }
+  async function parse(req){
+    if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))throw new LobbyError('JSON required.',415);
+    if(Number(req.headers['content-length']||0)>1024)throw new LobbyError('Request too large.',413);
+    let size=0;const chunks=[];
+    for await(const chunk of req){size+=chunk.length;if(size>1024)throw new LobbyError('Request too large.',413);chunks.push(chunk);}
+    try{const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!value||typeof value!=='object'||Array.isArray(value))throw Error();return value;}
+    catch{throw new LobbyError('Invalid request.');}
+  }
+  const server=http.createServer(async(req,res)=>{
+    const allow=req.headers.origin===origin;
+    const host=req.headers.host||'';
+    const ip=ipOf(req,host);
+    if(!ip){json(res,403,{error:'Unknown ingress.'},allow);return;}
+    const route=req.url;
+    if(!routes.has(route)){json(res,404,{error:'Not found.'},allow);return;}
+    // Local no-Origin health is for the operator's loopback curl only.
+    const health=route==='/v1/health'&&req.method==='GET';
+    const localHealth=health&&!req.headers.origin&&host!==prodHost;
+    if(!allow&&!localHealth){json(res,403,{error:'This website is not allowed.'});return;}
+    if(!(req.method==='OPTIONS'?preflightRate:ipRate)(ip)){json(res,429,{error:'Too many requests. Try again shortly.'},allow);return;}
+    if(req.method==='OPTIONS'){res.writeHead(204,cors);res.end();return;}
+    if(health){json(res,200,{publicPlay:true,version:1},allow);return;}
+    if(req.method!=='POST'){json(res,405,{error:'Method not allowed.'},allow);return;}
+    try{
+      if(route==='/v1/health')throw new LobbyError('Method not allowed.',405);
+      if(route==='/v1/session'){
+        if(!creationRate(ip))throw new LobbyError('Too many new sessions. Wait a minute.',429);
+        await parse(req);json(res,200,lobby.createSession(),allow);return;
+      }
+      const header=req.headers.authorization||'',token=header.startsWith('Bearer ')?header.slice(7):'';
+      if(!tokenPattern.test(token)||!lobby.hasSession(token))throw new LobbyError('Session expired. Start a new game.',401);
+      if(!sessionRate(keyOf(token)))throw new LobbyError('Too many requests. Try again shortly.',429);
+      const body=await parse(req);
+      const action=route.slice('/v1/'.length);
+      json(res,200,lobby[action](token,body),allow);
+    }catch(e){
+      if(e instanceof LobbyError)json(res,e.status,{error:e.message},allow);
+      else json(res,500,{error:'The game server had a problem. Please retry.'},allow);
+    }
+  });
+  server.requestTimeout=10_000;server.headersTimeout=5_000;server.keepAliveTimeout=4_000;server.maxHeadersCount=30;server.maxConnections=192;
+  const timer=setInterval(()=>lobby.sweep(),5000);timer.unref();
+  server.on('close',()=>clearInterval(timer));
+  return server;
+}
+if(require.main===module){
+  const origin=process.env.ORBIT_PUBLIC_FRONTEND_ORIGIN||prodOrigin;
+  const edge=process.env.ORBIT_PUBLIC_EDGE||'local';
+  // Container is unprivileged. Compose publishes only to the host loopback.
+  const server=makeServer({origin,edge});server.listen(4290,'0.0.0.0',()=>console.log('OrbitChess public casual game service listening on port 4290; host publication must stay loopback.'));
+}
+module.exports={makeServer,limiter};

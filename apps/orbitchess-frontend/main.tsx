@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import Header from '@app/components/Header/Header';
 import Footer from '@app/components/Footer';
@@ -13,6 +13,8 @@ import { usePathname, useSearchParams } from './navigation';
 import Link from './link';
 import { checkPrivateServer, reachabilityError } from './privateAccess';
 import { normalizePrivateAddress } from '@app/modules/LocalAccess/origin';
+import { PublicGame } from './public/PublicGame';
+import { checkPublicHealth, publicApi } from './public/publicClient';
 
 const key = 'orbit-private-backend';
 const meetupParams = {activity:'meetup'} as const;
@@ -31,6 +33,8 @@ function App() {
   const [verified, setVerified] = useState(false);
   const [fallback, setFallback] = useState('');
   const pending = useRef(false);
+  const [publicReady,setPublicReady]=useState(false);
+  useEffect(()=>{if(!publicApi||path!=='/')return;let active=true;const check=()=>void checkPublicHealth().then(ok=>{if(active)setPublicReady(ok)});check();const timer=setInterval(check,30000);return()=>{active=false;clearInterval(timer);};},[path]);
   async function connect(e: React.FormEvent) {
     e.preventDefault();
     if (pending.current) return;
@@ -60,6 +64,7 @@ function App() {
     try { sessionStorage.removeItem(key); } catch {}
     setBackend(''); setDraft(''); setVerified(false); setError(''); setFallback('');
   }
+  if(path==='/play')return <PublicGame/>;
   const room = path.match(/^\/room\/a\/meetup\/([a-z0-9_-]{1,100})$/i);
   const join = path.match(/^\/room\/join\/([a-z0-9_-]{1,100})$/i);
   if (backend && (path === '/room/find' || path === '/room/new' || room || join)) {
@@ -76,14 +81,15 @@ function App() {
     <Header showOnboarding />
     <MainHomeSection hostedAccess={
       <div className="orbit-home__actions hosted-access">
-        <p className="hosted-status" role="status">{backend ? (verified ? 'Private server reached. Ready to connect to a game.' : 'Private tester mode') : 'Public multiplayer is in preparation.'}</p>
+        <p className="hosted-status" role="status">{backend ? (verified ? 'Private server reached. Ready to connect to a game.' : 'Private tester mode') : publicApi ? (publicReady?'Online chess is ready. Find another player.':'Public chess server not connected yet.') : 'Public multiplayer is in preparation.'}</p>
         {path !== '/' && !backend && <p className="orbit-home__note">Configure your authorized private server to open a room.</p>}
+        {path==='/'&&publicApi&&<div className="public-home-action"><Link className="orbit-cta orbit-cta--primary" href="/play">Play online</Link><span className="public-home-label">Casual chess · no sign-in or private link</span></div>}
         {backend ? <div>
           <Link className="orbit-cta orbit-cta--primary" href="/room/find">Connect</Link>
           <Link className="orbit-cta" href="/room/new?activity=meetup&star=1">Private match</Link>
           <button type="button" className="orbit-cta" onClick={clear}>Disconnect server</button>
         </div> : <div>
-          <button type="button" className="orbit-cta orbit-cta--primary" onClick={() => { if (!checking) setOpen(v => !v); }} disabled={checking} aria-expanded={open}>Private tester access</button>
+          <button type="button" className={publicApi?"orbit-cta":"orbit-cta orbit-cta--primary"} onClick={() => { if (!checking) setOpen(v => !v); }} disabled={checking} aria-expanded={open}>Private tester access</button>
           <a className="orbit-cta" href="https://github.com/Heisenburg-z/OrbitChess">Explore the project</a>
         </div>}
         {open && !backend && <form onSubmit={connect} className="hosted-form" noValidate>

@@ -66,10 +66,9 @@ reach the local backend; only the approved production origin can.
 
 ## Public gameplay launch
 
-The static deployment is a public frontend, not public matchmaking. Do not
-make the development API, game socket, or TURN relay publicly reachable.
-First implement authenticated identity and membership, abuse throttles, block,
-report, skip, moderation, eligible public relay credentials and network/privacy
-controls (#7, #8, #17). Then configure a separately protected backend origin
-and verify cross-network play. The local development Compose stack remains
-isolated from DevOrbit Hiring and Build.
+The separate [casual public chess lobby](PUBLIC_PLAY.md) is board-only, not the
+private video system. Do not expose the development API, game socket or TURN.
+Public media still requires authenticated identity and membership, abuse throttles,
+block, report, skip, moderation, age/consent protections, scoped relay credentials
+and network/privacy controls (#7, #8, #17). Public chess and private development
+services remain isolated from DevOrbit Hiring and Build.
