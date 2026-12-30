@@ -19,6 +19,7 @@ OrbitChess is a chess-first browser experience, built as an open-source DevOrbit
 | Guest match | One-click internet matchmaking, no account or camera; temporary, unrated games. |
 | Ranked match | Verified account, separate queue, timers, four provisional Elo categories, saved games, text chat and moderation controls. |
 | Practice bots | Five Stockfish skill levels; the human plays a browser-local engine. No ranking. |
+| Puzzles | Daily UTC challenge, local tactical training and browser-only progress. See [PUZZLES.md](PUZZLES.md). |
 | Review | Review finished games, move grades, evaluation bar/graph, replay, local variations and PGN export. |
 | Private social chess | Trusted two-device test of chess with optional cameras/microphones. Private Tailscale access only. |
 | Public social chess | Future feature; not enabled on the public lobby. |
@@ -169,7 +170,7 @@ from urllib.parse import urlsplit
 class SPA(SimpleHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path in ('/play','/account','/review','/bots','/players','/dashboard') or path.startswith(('/room/','/players/')):
+        if path in ('/play','/account','/review','/bots','/puzzles','/players','/dashboard') or path.startswith(('/room/','/players/')):
             self.path = '/index.html'
         return super().do_GET()
 ThreadingHTTPServer(('127.0.0.1', 4300), SPA).serve_forever()
