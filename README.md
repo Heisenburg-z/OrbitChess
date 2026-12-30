@@ -7,7 +7,7 @@ An independent DevOrbit Build chess project, forked from [Chessroulette](https:/
 
 **Play:** [chess.devorbit.co.za](https://chess.devorbit.co.za/) · **Community:** [DevOrbit Build](https://build.devorbit.co.za/)
 
-OrbitChess's public guest chess uses server-verified timed matchmaking. The independent ranked beta adds verified accounts, provisional Elo, private saved games and match text chat. Practice against local Stockfish bots, solve [daily puzzles and tactical training](docs/PUZZLES.md), analyze completed games and explore hypothetical lines. Richer account and community features may be available according to the deployed lobby capabilities. Camera/microphone chess has a separate [invited adult video pilot](docs/VIDEO_PILOT.md), disabled by default; unrestricted public stranger media remains a future feature. The separate [Bot Arena developer pilot](docs/bot-arena.md) is opt-in and disabled by default.
+OrbitChess's public guest chess uses server-verified timed matchmaking. The independent ranked beta adds verified accounts, provisional Elo, private saved games and match text chat. Practice against local Stockfish bots, solve [daily puzzles and tactical training](docs/PUZZLES.md), explore [Opening Lab and repertoire training](docs/OPENINGS.md), analyze completed games and explore hypothetical lines. Richer account and community features may be available according to the deployed lobby capabilities. Camera/microphone chess has a separate [invited adult video pilot](docs/VIDEO_PILOT.md), disabled by default; unrestricted public stranger media remains a future feature. The separate [Bot Arena developer pilot](docs/bot-arena.md) is opt-in and disabled by default.
 
 ## Developers: start here
 

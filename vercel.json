@@ -12,6 +12,7 @@
     {"source":"/video","destination":"/index.html"},
     {"source":"/arena","destination":"/index.html"},
     {"source":"/puzzles","destination":"/index.html"},
+    {"source":"/openings","destination":"/index.html"},
     {"source":"/review","destination":"/index.html"},
     {"source":"/dashboard","destination":"/index.html"},
     {"source":"/players","destination":"/index.html"},

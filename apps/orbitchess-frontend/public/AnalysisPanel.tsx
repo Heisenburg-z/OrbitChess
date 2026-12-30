@@ -4,6 +4,7 @@ import type {Game} from './publicClient';
 import {replay,parseInfo,formatEval,expectedWhite,estimateGame,terminalEvaluation,toSan,classifyMove,type Evaluation,type ReviewData,type MoveGrade} from './reviewModel';
 export {replay} from './reviewModel';
 import {MoveGradeBadge} from './MoveGradeBadge';
+import {OpeningReviewLabel} from './OpeningReviewLabel';
 import {gradeVisual} from './reviewPresentation';
 
 export function exportPgn(game:Game){
@@ -90,7 +91,7 @@ export function AnalysisPanel({game,ply,onPly,data,onData}:{game:Game;ply:number
  const keyMoves=Object.entries(data.grades).filter(([,g])=>['Inaccuracy','Mistake','Blunder','Brilliant candidate'].includes(g.grade)).map(([i])=>Number(i)).sort((a,b)=>a-b);
  const points=Object.entries(data.evaluations).sort(([a],[b])=>+a-+b).map(([i,e])=>[Number(i)/Math.max(1,total-1)*280,58-expectedWhite(e)*56]);
  return <div className="public-analysis">
-   <h2>Game review</h2><p>Stockfish 19 Lite runs locally. Full-game review grades moves using approximate evaluation changes, with an independent, transparent grading scale.</p>
+   <h2>Game review</h2><OpeningReviewLabel moves={game.moves}/><p>Stockfish 19 Lite runs locally. Full-game review grades moves using approximate evaluation changes, with an independent, transparent grading scale.</p>
    <div className="analysis-buttons"><button className="orbit-cta orbit-cta--primary" disabled={busy||done===total} onClick={()=>analyze(true)}>{done===total?'Game analyzed':done?'Continue review':'Analyze full game'}</button>{busy&&<button className="orbit-cta" onClick={()=>{stop();setStatus('idle');}}>Stop</button>}</div>
    <div className="review-progress"><progress value={done} max={total} aria-label="Positions analyzed"/><small>{busy?(status==='loading'?'Loading Stockfish…':progress):done+' / '+total+' positions analyzed'}</small></div>
    {grade&&<div className={'review-spotlight '+gradeVisual[grade.grade].tone}><MoveGradeBadge grade={grade.grade} size="hero"/><div className="review-spotlight-heading"><small>Move {Math.ceil(ply/2)} · {ply%2?'White':'Black'}</small><strong>{grade.grade} · {game.moves[ply-1]}</strong></div><p>{grade.explanation}{grade.best&&grade.grade!=='Best'&&grade.grade!=='Brilliant candidate'?' Engine preferred '+grade.best+'.':''}</p><small>Estimated advantage lost: {Math.round(grade.loss*100)} percentage points</small></div>}

@@ -115,6 +115,15 @@ undo or reset the hypothetical line. The original game and PGN never change.
 Source, matching NNUE and GPL license are served
 under /engine/ with pinned checksums. No additional CPU use on the Ubuntu lobby.
 
+Opening Lab at /openings offers a searchable ECO library of 3,865 named lines
+from Lichess's CC0 chess-openings dataset, a local repertoire and exact-line
+memory drills for White and Black. Finished-game review identifies the deepest
+named position even after common transpositions. Named continuations count
+library lines, not game popularity or engine evaluation. Data is generated from
+pinned vendored TSV files at build time and loaded from the same frontend origin;
+no external service, live human-match hints or server account writes. See
+[Opening Lab data and training](OPENINGS.md).
+
 An invited adult Tailscale-only video pilot is documented in [VIDEO_PILOT.md](VIDEO_PILOT.md). No public stranger video until authenticated identity, report/block/skip, moderation,
 age/consent protections and scoped public RTC relay are separately implemented.
 No paid provider or new VPS required for this initial light service. See [ranked chat and moderation](RANKED_CHAT.md) for the match-only text chat beta.
