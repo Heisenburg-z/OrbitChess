@@ -108,7 +108,6 @@ export const MeetupContainer = ({
   const compactTop = (
     <div className="orbit-match-top">
       {videoStage}
-      {roomActions}
     </div>
   );
 
@@ -128,7 +127,8 @@ export const MeetupContainer = ({
         rightSideSize={boardProps.rightSideSizePx}
         rightComponent={({ compact }) => (
           <div className="orbit-match-sidebar flex flex-col flex-1 min-h-0 gap-3 overflow-y-auto">
-            {!compact && <>{roomActions}{videoStage}</>}
+            {roomActions}
+            {!compact && videoStage}
             <div className="orbit-match-notation bg-slate-700 p-3 flex flex-col gap-2 flex-1 min-h-[8rem] rounded-lg overflow-y-auto">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">Moves</h2>
               <GameNotationWidget />
@@ -160,7 +160,8 @@ export const MeetupContainer = ({
         rightSideSize={boardProps.rightSideSizePx}
         rightComponent={({ compact }) => (
           <div className="orbit-match-sidebar flex flex-col flex-1 min-h-0 gap-3 overflow-y-auto">
-            {!compact && <>{roomActions}{videoStage}</>}
+            {roomActions}
+            {!compact && videoStage}
             <MatchStateDisplayContainer />
             <div className="orbit-match-notation bg-slate-700 p-3 flex flex-col gap-2 flex-1 min-h-[8rem] rounded-lg overflow-y-auto">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">Moves</h2>

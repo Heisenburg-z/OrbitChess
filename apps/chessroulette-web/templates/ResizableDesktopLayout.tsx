@@ -5,6 +5,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Panel, PanelGroup } from 'react-resizable-panels';
 import { useContainerDimensions } from '@app/components/ContainerWithDimensions';
 
+// Keep a playable board on unusually short viewports; scrolling is the
+// accessible fallback rather than shrinking the squares to tiny targets.
+export function fitCompactBoard(width: number, availableHeight: number, topHeight: number, gap: number) {
+  return Math.max(0, Math.floor(Math.min(width, 560, Math.max(192, availableHeight - topHeight - gap))));
+}
+
 type Props = {
   rightSideSize: number;
   compactLayout?: boolean;
@@ -26,7 +32,8 @@ export const ResizableDesktopLayout = ({
 }: Props) => {
   const containerRef = useRef(null);
   const compactScrollRef = useRef<HTMLDivElement>(null);
-  const [compactWidth, setCompactWidth] = useState(0);
+  const compactTopRef = useRef<HTMLDivElement>(null);
+  const [compactFit, setCompactFit] = useState<number | null>(null);
   const [mainPanelPercentageSize, setMainPanelPercentageSize] = useState(0);
   const [boardSize, setBoardSize] = useState(0);
   const containerDimensions = useContainerDimensions(containerRef);
@@ -70,17 +77,32 @@ export const ResizableDesktopLayout = ({
   useEffect(() => {
     if (!compact || !compactScrollRef.current) return;
     const viewport = compactScrollRef.current;
-    const update = () => setCompactWidth(viewport.clientWidth);
+    const top = compactTopRef.current;
+    const visual = window.visualViewport;
+    const update = () => {
+      const rect = viewport.getBoundingClientRect();
+      // iOS browser chrome can reduce the visible area without changing width.
+      // Measure the actual camera/control stack; it can grow during consent,
+      // connection, errors and text wrapping. Never measure the board itself.
+      const visibleHeight = visual
+        ? Math.min(viewport.clientHeight, visual.offsetTop + visual.height - rect.top)
+        : viewport.clientHeight;
+      const gap = parseFloat(getComputedStyle(viewport).rowGap) || 0;
+      setCompactFit(fitCompactBoard(viewport.clientWidth, visibleHeight, top?.offsetHeight || 0, gap));
+    };
     update();
     window.addEventListener('resize', update);
+    visual?.addEventListener('resize', update);
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
     observer?.observe(viewport);
+    if (top) observer?.observe(top);
     return () => {
       window.removeEventListener('resize', update);
+      visual?.removeEventListener('resize', update);
       observer?.disconnect();
     };
-  }, [compact]);
-  const compactBoardSize = Math.max(0, Math.min(compactWidth || containerDimensions.width, 560));
+  }, [compact, Boolean(compactTopComponent)]);
+  const compactBoardSize = compactFit ?? fitCompactBoard(containerDimensions.width, containerDimensions.height, 0, 0);
   return (
     <div
       className="flex w-full h-full align-center justify-center min-w-0"
@@ -90,9 +112,9 @@ export const ResizableDesktopLayout = ({
       }}
     >
       {compact ? (
-        <div ref={compactScrollRef} className="orbit-compact-room w-full h-full overflow-y-auto overflow-x-hidden flex flex-col gap-3 pb-4">
+        <div ref={compactScrollRef} className="orbit-compact-room w-full h-full overflow-y-auto overflow-x-hidden flex flex-col gap-2 pb-4">
           {compactTopComponent && (
-            <div className="orbit-compact-room__top min-w-0 shrink-0">{compactTopComponent}</div>
+            <div ref={compactTopRef} className="orbit-compact-room__top min-w-0 shrink-0">{compactTopComponent}</div>
           )}
           <main className="orbit-compact-room__board flex justify-center shrink-0" aria-label="Chessboard">
             {typeof mainComponent === 'function' ? mainComponent({ boardSize: compactBoardSize, compact: true }) : mainComponent}

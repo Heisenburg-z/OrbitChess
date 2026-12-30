@@ -21,12 +21,12 @@ export default () => {
   return (
     <MovexConnection
       render={({ status, client }) => (
-        <div className="text-sm text-slate-300 text-right text-slate-600 items-end justify-end">
+        <div className="orbit-connection-status text-sm text-right items-end justify-end">
           <div className="flex gap-1 text-right justify-end">
             {status === 'connected' ? (
               <span className="flex gap-1 items-center">
                 Connected
-                <span className="w-2 h-2 rounded-full bg-green-600 block" />
+                <span className="w-2 h-2 shrink-0 rounded-full bg-green-600 block" />
                 {roomDetails.roomId && (
                   <MovexBoundResource
                     movexDefinition={movexConfig}
@@ -38,10 +38,9 @@ export default () => {
                       const participantsCount = participants.length;
 
                       return (
-                        <button onClick={(event) => show({ event })}>
-                          ({participantsCount}{' '}
-                          {pluralize(!(participantsCount === 1), 'participant')}
-                          )
+                        <button onClick={(event) => show({ event })}
+                          aria-label={`${participantsCount} ${pluralize(!(participantsCount === 1), 'participant')}`}>
+                          ({participantsCount}<span className="orbit-connection-status__participant-word"> {pluralize(!(participantsCount === 1), 'participant')}</span>)
                           <Menu id={MENU_ID}>
                             {participants.map((p) => (
                               <Item key={p.id}>
