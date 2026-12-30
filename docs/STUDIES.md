@@ -1,0 +1,51 @@
+# Study Room and PGN import
+
+Visit `/study` from the lobby. Choose **New study** to create a blank notebook,
+or **Import PGN** to paste standard PGN text / select a local file. A single
+import can include several games. The source is parsed locally, never uploaded.
+
+- Navigate positions with the board controls or move tree; flip the board for
+  either perspective. Select a different legal move on a position to retain a
+  separate branch alongside the original continuation.
+- Write notes directly at the chosen position and select an assessment (!, ?,
+  !!, ??, !?, ?!). Notes and branches autosave to browser local storage.
+- Import standard chess PGNs from other chess platforms, including recursive
+  annotation variations (RAV), textual notes, numeric annotation glyphs (NAGs)
+  and custom initial positions through the FEN tag. Common graphical/clock
+  directives are retained as notation in notes, not interactive visual marks.
+  Unsupported chess variants are rejected, and every move is replayed legally.
+  Common standard metadata is retained; proprietary/custom tags and unsupported
+  annotation extensions are not a lossless PGN round trip.
+- **Save to Study Room** on a completed public game copies the game into the
+  browser notebook without editing its server record. No study controls are
+  added to unfinished public games.
+- Export each study as PGN, including its main line, variations, notes, NAGs and
+  initial position. Further main-line edits turn the result into `*` (study in
+  progress); alternate variations alone preserve the imported result. Export
+  before deleting a study or clearing browser storage.
+
+Limits: 128,000 input characters, 12 games per import, 32 nested
+variation levels, 1,499 move nodes per study, 600 plies per line, 4,000
+characters per position note, 24 studies and a 1.5 million-character library.
+Each study must also remain small enough to export and re-import as a PGN.
+Imports are all-or-nothing. The dedicated same-origin parser worker has an
+8-second timeout and a cancellation button. A browser-storage error leaves
+changes available for export during the current visit; no account is needed,
+and no cloud sync is provided.
+
+## Open-source dependency
+
+The static frontend build bundles [@mliebelt/pgn-parser](https://github.com/mliebelt/pgn-parser)
+version 1.6.0 and its pinned [@mliebelt/pgn-types](https://github.com/mliebelt/pgn-types)
+1.0.4 dependency, both Apache-2.0, in the on-demand PGN import worker.
+Unmodified npm packages are used. The build publishes their license files at
+`/licenses/pgn-parser.txt` and `/licenses/pgn-types.txt`. The core app remains MIT,
+and legal move replay uses the existing chess.js dependency. Static frontend
+only: no new APIs, hosted process, accounts, keys or backend rebuild.
+
+## Verification
+
+Run `node --test scripts/study-model.test.cjs` and normal OrbitChess CI. The tests
+cover multiple games, nested variants, FEN/promotion, legal-move checking,
+input limits, corruption-safe local storage, branch editing, export/import,
+and finished-game-only integration.
