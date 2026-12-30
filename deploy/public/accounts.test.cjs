@@ -31,6 +31,28 @@ test('credential hashing, single active login, private profiles, invalid passwor
    store.logout(restored.token);assert.equal(store.authenticate(restored.token),null);
  }finally{store.close();}
 });
+test('verified email sign-in accepts long and case-insensitive addresses without confusing pending accounts',async()=>{
+ const store=testStore();try{
+   const email='a'.repeat(64)+'@'+'b'.repeat(63)+'.'+'c'.repeat(63)+'.'+'d'.repeat(53)+'.invalid';
+   assert.equal(email.length,254);
+   const pending=await store.register({handle:'email_owner',password,email}),id=store.authenticatePending(pending.pendingToken);
+   await assert.rejects(store.login({handle:email,password}),{message:'Invalid username, email or password.',status:401});
+   const verified=store.verify(id,{code:capture.get(email)});
+   const impostor=await store.register({handle:'pending_same_email',password:'another-test-passphrase',email});
+   assert.equal(impostor.verificationRequired,true);
+   const result=await store.login({handle:email.toUpperCase(),password});
+   assert.equal(store.authenticate(result.token),id);assert.equal(result.profile.handle,'email_owner');
+   assert.equal(store.authenticate(verified.token),null);
+   assert.equal(JSON.stringify(result.profile).includes(email),false);
+   for(const [identifier,secret] of [[email,'another-test-passphrase'],['unknown-long-email@example.invalid',password],[email+'x',password],[email,'wrong']]){
+     await assert.rejects(store.login({handle:identifier,password:secret}),{message:'Invalid username, email or password.',status:401});
+   }
+   assert.equal((await store.login({handle:'pending_same_email',password:'another-test-passphrase'})).verificationRequired,true);
+   const oldLogin=await store.login({handle:'EMAIL_OWNER',password});
+   assert.equal(store.authenticate(oldLogin.token),id);
+   await assert.rejects(store.register({handle:email,password,email}),/Choose a 3–24/);
+ }finally{store.close();}
+});
 test('guest and registered queues isolate, game finalization once, account login transfer reconnects and survives database restart',async()=>{
  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'orbit-account-test-')),filename=path.join(folder,'game.sqlite');
  let store=testStore(filename);
@@ -81,10 +103,11 @@ test('account endpoints enforce origin, token, credentials, read access and revo
    const health=await fetch('http://127.0.0.1:4290/v1/health',{headers:{Origin:origin}}).then(r=>r.json());assert.equal(health.accounts,true);assert.equal(health.social,false);
    assert.equal((await req('account/profile')).status,401);
    assert.equal((await req('account/register',{handle:'wrong',password},'',{Origin:'https://evil.invalid'})).status,403);
-   const r=await req('account/register',{handle:'tester',password,email:'tester@example.invalid'});assert.equal(r.status,200);const pending=await r.json();assert.equal(pending.verificationRequired,true);assert.equal(pending.token,undefined);assert.equal(JSON.stringify(pending).includes(capture.get('tester@example.invalid')),false);
+   const email='a-long-orbitchess-test.email-address@example.invalid';const r=await req('account/register',{handle:'tester',password,email});assert.equal(r.status,200);const pending=await r.json();assert.equal(pending.verificationRequired,true);assert.equal(pending.token,undefined);assert.equal(JSON.stringify(pending).includes(capture.get(email)),false);
    assert.equal((await req('account/profile',{},pending.pendingToken)).status,401);assert.equal((await req('join',{format:'rapid'},pending.pendingToken)).status,401);
-   const verified=await req('account/verify',{code:capture.get('tester@example.invalid')},pending.pendingToken);assert.equal(verified.status,200);const a=await verified.json();
-   assert.equal((await req('account/verify',{code:capture.get('tester@example.invalid')},pending.pendingToken)).status,401);
+   const verified=await req('account/verify',{code:capture.get(email)},pending.pendingToken);assert.equal(verified.status,200);const original=await verified.json();
+   const login=await req('account/login',{handle:email.toUpperCase(),password});assert.equal(login.status,200);const a=await login.json();assert.equal(a.profile.handle,'tester');assert.equal(accounts.authenticate(original.token),null);
+   assert.equal((await req('account/verify',{code:capture.get(email)},pending.pendingToken)).status,401);
    const g=await req('session').then(r=>r.json());assert.equal((await req('account/profile',{},g.token)).status,401);
    assert.equal((await req('status',{},a.token)).status,200);
    assert.equal((await req('join',{format:'rapid'},a.token)).status,200);

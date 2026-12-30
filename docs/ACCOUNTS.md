@@ -34,7 +34,8 @@ or player data. Never delete the account-data volume or use `down -v`.
 
 - Username/password plus email verification: a pseudonymous username
   (3–24 letters/digits/underscore), private email and a password at least
-  12 characters. A pending account may only request/submit an eight-digit
+  12 characters. Sign in with the username or verified email (up to 254
+  characters); pending accounts sign in by username. A pending account may only request/submit an eight-digit
   code until verification succeeds. Old username-only accounts must verify
   on their next login; their existing ratings and game history are preserved.
   Passwords are salted scrypt hashes (16-byte salt, N=16384, r=8, p=1). Only
