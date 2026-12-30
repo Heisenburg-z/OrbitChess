@@ -35,7 +35,7 @@ function App() {
   const pending = useRef(false);
   const [publicReady,setPublicReady]=useState(false);
   const [timeFormat,setTimeFormat]=useState<TimeFormat>('rapid');
-  useEffect(()=>{if(!publicApi||path!=='/')return;let active=true;const check=()=>void checkPublicHealth().then(ok=>{if(active)setPublicReady(ok)});check();const timer=setInterval(check,30000);return()=>{active=false;clearInterval(timer);};},[path]);
+  useEffect(()=>{if(!publicApi||path!=='/')return;let active=true;const check=()=>void checkPublicHealth(timeFormat).then(ok=>{if(active)setPublicReady(ok)});check();const timer=setInterval(check,30000);return()=>{active=false;clearInterval(timer);};},[path,timeFormat]);
   async function connect(e: React.FormEvent) {
     e.preventDefault();
     if (pending.current) return;

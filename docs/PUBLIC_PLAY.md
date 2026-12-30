@@ -6,7 +6,7 @@ guests receive opposite colors in one room automatically; no account, invitation
 Tailscale configuration or pasted server address. The server, not the browser,
 validates turns, legal moves, promotions, revisions, checkmate and draws.
 This first release is anonymous, chess-only, and not rated. It supports server-timed
-Bullet 1+0, Blitz 3+2, Rapid 10+0, and Classical 30+0; each has its own
+Bullet 1+0, Blitz 3+0 or 3+2, Rapid 10+0, and Classical 30+0; each has its own
 matchmaking queue. Timers start once both clients acknowledge readiness. It cannot
 receive chat, camera, microphone, private API messages, bot code or credentials
 from another DevOrbit service. The existing private video pilot is unchanged.
@@ -23,7 +23,7 @@ docker compose -f deploy/public/compose.yml ps
 curl -fsS http://127.0.0.1:4290/v1/health
 ```
 
-Expected health includes `"publicPlay":true`, `"version":1`, `"formats":["bullet","blitz","rapid","classical"]`, and `"draw":true`. This creates an isolated Compose
+Expected health includes `"publicPlay":true`, `"version":1`, `"formats":["bullet","blitz","blitz3","rapid","classical"]`, `"draw":true`, and `"premove":true`. This creates an isolated Compose
 project `orbitchess-public`; it uses a pinned chess.js package and does not rebuild,
 restart, or share databases with `orbitchess-local` or DevOrbit Hiring. The published
 port is localhost only. The public site will still say the online server is offline
@@ -83,12 +83,23 @@ Guest capabilities are shown only to their browser via session storage. Disconne
 grace is 90 seconds; the queue lease is 10 seconds. Casual beta is capacity limited.
 Visible Resign and Offer draw controls work on desktop and phone. Offers require
 mutual acceptance, expire on the recipient's next move, and can be declined or
-withdrawn. Timeout is server-adjudicated, with a drawn timeout when the non-flagged
+withdrawn. During the opponent's turn, queue one premove by selecting a piece and
+destination (promotion choice supported); replace or cancel it until the opponent
+moves. It is private to that player, validated on the resulting board, charged
+100 ms minimum and never executes after flag fall or a finished game. Separate
+3+0 and 3+2 Blitz queues prevent mismatched clocks. Timeout is server-adjudicated, with a drawn timeout when the non-flagged
 side has only a king or the engine identifies insufficient material. The game is
 casual, not a comprehensive tournament rules adjudicator. A completed game can be
 replayed in the tab, exported as PGN, and evaluated with **Stockfish 19 Lite** on
 the device. The separate GPLv3 UCI worker is loaded only on explicit post-game
-analysis, not in live games. Source, matching NNUE and GPL license are served
+analysis, not in live games. Analyze the entire game with a single browser worker;
+stop or resume, inspect the evaluation bar, graph, suggested lines, move badges,
+white/black grade counts and key moves, or reanalyze a position more deeply. Grades
+use an approximate logistic evaluation swing from the mover's perspective. A
+Brilliant candidate requires a best move with an engine-suggested material capture
+and maintained evaluation at adequate depth; it is not guaranteed or a clone of
+any proprietary scoring method. No analysis is persisted after leaving the game.
+Source, matching NNUE and GPL license are served
 under /engine/ with pinned checksums. No additional CPU use on the Ubuntu lobby.
 
 No public video/chat until authenticated identity, report/block/skip, moderation,
@@ -108,7 +119,7 @@ Sources: [Cloudflare published routes](https://developers.cloudflare.com/cloudfl
 [origin settings](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/origin-parameters/),
 [token-file](https://developers.cloudflare.com/tunnel/reference/run-parameters/).
 
-## Upgrade from the untimed public beta
+## Upgrade the public lobby
 
 After merging the timed upgrade and Vercel deployment, rebuild only the lobby:
 
@@ -122,4 +133,6 @@ This restart discards active in-memory games. Wait until no game is in progress
 before restarting. There is no database migration and no need to recreate the
 Cloudflare route, restart the tunnel, or rebuild the private video stack. Old
 cached clients are isolated into the legacy untimed queue; refresh to get all
-four formats. New clients do not silently enter the old untimed server.
+five formats. New clients do not silently enter the old untimed server. Existing four timed
+formats still work during a frontend-first rollout; the new 3+0 queue and premoves
+require the upgraded lobby. Health should advertise `blitz3` and `premove: true`.
