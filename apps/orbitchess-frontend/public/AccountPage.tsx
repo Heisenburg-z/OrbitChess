@@ -8,6 +8,7 @@ function gameOutcome(g:SavedGame){return (g.status==='aborted'||['not-ready','ti
 export function AccountPage(){
  const [profile,setProfile]=useState<PlayerProfile|null>(null),[games,setGames]=useState<SavedGame[]>([]),[nextOffset,setNextOffset]=useState<number|null>(null);
  const [available,setAvailable]=useState<boolean|null>(null),[mailConfigured,setMailConfigured]=useState(false),[pending,setPending]=useState<PendingVerification|null>(readPendingVerification),[email,setEmail]=useState(''),[code,setCode]=useState(''),[registering,setRegistering]=useState(false),[handle,setHandle]=useState(''),[password,setPassword]=useState('');
+ const [publicSignupAvailable,setPublicSignupAvailable]=useState(false),[publicProfile,setPublicProfile]=useState(true);
  const [recoveryAvailable,setRecoveryAvailable]=useState(false),[googleAvailable,setGoogleAvailable]=useState(false),[recovering,setRecovering]=useState(false);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[format,setFormat]=useState<TimeFormat>('rapid');
  const token=useRef(readAccountToken()),mounted=useRef(true);
@@ -15,7 +16,7 @@ export function AccountPage(){
  async function load(key:string){const [p,h]=await Promise.all([accountProfile(key),accountHistory(key)]);if(!mounted.current)return;setProfile(p);setGames(h.games);setNextOffset(h.nextOffset);}
  async function startup(){
    setBusy(true);setError('');
-   try{const cap=await accountCapability();if(!mounted.current)return;setAvailable(cap.available);setMailConfigured(cap.mailConfigured);setRecoveryAvailable(cap.passwordRecovery);setGoogleAvailable(cap.googleSignIn);if(cap.available){let google:VerifiedAccount|null=null;try{google=await completeGoogleCallback(token.current);}catch(e){if(mounted.current)report(e);}if(google){await accept(google);}else if(token.current)await load(token.current);}}
+   try{const cap=await accountCapability();if(!mounted.current)return;setAvailable(cap.available);setMailConfigured(cap.mailConfigured);setRecoveryAvailable(cap.passwordRecovery);setGoogleAvailable(cap.googleSignIn);setPublicSignupAvailable(cap.signupPublicProfiles);if(cap.available){let google:VerifiedAccount|null=null;try{google=await completeGoogleCallback(token.current);}catch(e){if(mounted.current)report(e);}if(google){await accept(google);}else if(token.current)await load(token.current);}}
    catch(e){if(mounted.current)report(e);}finally{if(mounted.current)setBusy(false);}
  }
  useEffect(()=>{mounted.current=true;void startup();return()=>{mounted.current=false;};},[]);
@@ -27,7 +28,7 @@ export function AccountPage(){
  async function submit(e:React.FormEvent){
    e.preventDefault();if(busy)return;setBusy(true);setError('');
    try{
-     const result=await (registering?accountRegister(handle,password,email):accountLogin(handle,password));
+     const result=await (registering?accountRegister(handle,password,email,publicSignupAvailable?publicProfile:undefined):accountLogin(handle,password));
      if(!mounted.current)return;
      if('verificationRequired' in result){token.current='';saveAccountToken('');setProfile(null);setPassword('');setEmail('');setCode('');storePending(result);}
      else await accept(result);
@@ -65,10 +66,11 @@ export function AccountPage(){
      <form className="account-form" onSubmit={submit}><label htmlFor="account-handle">{registering?'Username':'Email address or username'}</label><input id="account-handle" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={registering?24:254} pattern={registering?'[A-Za-z0-9_]{3,24}':undefined} placeholder={registering?'Choose a username':'Verified email or username'} required value={handle} onChange={e=>setHandle(e.target.value)}/>
      {registering&&<><label htmlFor="account-email">Email address</label><input id="account-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/></>}<label htmlFor="account-password">Password</label><input id="account-password" type="password" autoComplete={registering?'new-password':'current-password'} minLength={registering?12:1} maxLength={256} required value={password} onChange={e=>setPassword(e.target.value)}/>
      {registering&&<p className="account-hint">Choose a username of 3–24 letters, numbers or underscores and a password of at least 12 characters. Use a pseudonym. Your email is private and must be verified before ranked access. You can recover access using your verified email when password recovery is available.</p>}
-     {!registering&&<p className="account-hint">Use your username or verified email address. If you have not verified your email yet, sign in with your username.</p>}{registering&&!mailConfigured&&<p className="account-hint">Email delivery is being configured. You can play guest chess or practice bots meanwhile.</p>}<button className="orbit-cta orbit-cta--primary" disabled={busy||registering&&!mailConfigured} type="submit">{busy?'Please wait…':registering?'Create account':'Sign in'}</button></form>
-     {googleAvailable&&<GoogleAction intent={registering?'register':'login'} handle={handle} disabled={busy} onError={report}/>}
+     {registering&&publicSignupAvailable&&<label className="signup-privacy"><input type="checkbox" checked={publicProfile} onChange={e=>setPublicProfile(e.target.checked)} disabled={busy}/><span><strong>Make my player profile public</strong><small>Your username, joining date and ratings will be visible to everyone in the player directory and leaderboards after verification. Use a pseudonym. Your email, game history and online status stay private. You can change this in Dashboard → Privacy settings at any time.</small></span></label>}
+      {!registering&&<p className="account-hint">Use your username or verified email address. If you have not verified your email yet, sign in with your username.</p>}{registering&&!mailConfigured&&<p className="account-hint">Email delivery is being configured. You can play guest chess or practice bots meanwhile.</p>}<button className="orbit-cta orbit-cta--primary" disabled={busy||registering&&!mailConfigured} type="submit">{busy?'Please wait…':registering?'Create account':'Sign in'}</button></form>
+     {googleAvailable&&<GoogleAction intent={registering?'register':'login'} handle={handle} publicProfile={registering&&publicSignupAvailable?publicProfile:undefined} disabled={busy} onError={report}/>}
      {!registering&&recoveryAvailable&&<button className="account-switch" disabled={busy} onClick={()=>{setRecovering(true);setPassword('');setError('');}}>Forgot password?</button>}
-     <button className="account-switch" onClick={()=>{setRegistering(v=>!v);setHandle('');setError('');setPassword('');setEmail('');}} disabled={busy}>{registering?'Already have an account? Sign in':'New player? Create an account'}</button>
+     <button className="account-switch" onClick={()=>{setRegistering(v=>!v);setPublicProfile(true);setHandle('');setError('');setPassword('');setEmail('');}} disabled={busy}>{registering?'Already have an account? Sign in':'New player? Create an account'}</button>
      <Link className="orbit-cta" href="/">Continue as guest</Link>
    </section>:<>
     <section className="account-intro"><div><p className="orbit-eyebrow">PLAYER DASHBOARD · EMAIL VERIFIED</p><h1>{profile.handle}</h1><p>Your ratings and saved games. Visit the player dashboard for rating progression, friends and privacy.</p></div><span className="account-avatar">{profile.handle.slice(0,2).toUpperCase()}</span></section>

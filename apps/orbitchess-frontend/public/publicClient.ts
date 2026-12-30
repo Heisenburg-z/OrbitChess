@@ -52,7 +52,7 @@ export type VerifiedAccount={token:string;profile:PlayerProfile};
 export type LoginResult=PendingVerification|VerifiedAccount;
 export function readPendingVerification():PendingVerification|null{try{const p=JSON.parse(sessionStorage.getItem('orbit-account-verification')||'null');return p?.verificationRequired===true&&/^[A-Za-z0-9_-]{43}$/.test(p.pendingToken)?p:null;}catch{return null;}}
 export function savePendingVerification(p:PendingVerification|null){try{if(p)sessionStorage.setItem('orbit-account-verification',JSON.stringify(p));else sessionStorage.removeItem('orbit-account-verification');}catch{}}
-export const accountRegister=(handle:string,password:string,email:string)=>request<PendingVerification>('account/register',{handle,password,email});
+export const accountRegister=(handle:string,password:string,email:string,publicProfile?:boolean)=>request<PendingVerification>('account/register',{handle,password,email,publicProfile});
 export const accountLogin=(handle:string,password:string)=>request<LoginResult>('account/login',{handle,password});
 export const accountVerify=(token:string,code:string)=>request<VerifiedAccount>('account/verify',{code},token);
 export const accountResend=(token:string,email?:string)=>request<{delivery:'sent';email:string}>('account/resend',email?{email}:{},token);
@@ -61,9 +61,9 @@ export const accountHistory=(token:string,offset=0)=>request<{games:SavedGame[];
 export const accountGame=(token:string,id:string)=>request<SavedGameDetail>('account/game',{id},token);
 export const accountUnblock=(token:string,handle:string)=>request<{blockedPlayers:string[]}>('account/unblock',{handle},token);
 export const accountLogout=(token:string)=>request<{signedOut:boolean}>('account/logout',{},token);
-export async function accountCapability(){try{const h=await request<{accounts?:boolean;emailVerification?:boolean;mailConfigured?:boolean;passwordRecovery?:boolean;googleSignIn?:boolean}>('health');return {available:h.accounts===true&&h.emailVerification===true,mailConfigured:h.mailConfigured===true,passwordRecovery:h.passwordRecovery===true,googleSignIn:h.googleSignIn===true};}catch{return {available:false,mailConfigured:false,passwordRecovery:false,googleSignIn:false};}}
+export async function accountCapability(){try{const h=await request<{accounts?:boolean;emailVerification?:boolean;mailConfigured?:boolean;passwordRecovery?:boolean;googleSignIn?:boolean;signupPublicProfiles?:boolean}>('health');return {available:h.accounts===true&&h.emailVerification===true,mailConfigured:h.mailConfigured===true,passwordRecovery:h.passwordRecovery===true,googleSignIn:h.googleSignIn===true,signupPublicProfiles:h.signupPublicProfiles===true};}catch{return {available:false,mailConfigured:false,passwordRecovery:false,googleSignIn:false,signupPublicProfiles:false};}}
 
 export const accountResetRequest=(email:string)=>request<{message:string}>('account/reset-request',{email});
 export const accountResetPassword=(code:string,password:string)=>request<{reset:boolean}>('account/reset-password',{code,password});
-export const accountGoogleStart=(intent:'login'|'register'|'link',body:{handle?:string;password?:string},token?:string)=>request<{url:string;state:string;binding:string}>('account/google-start',{intent,...body},token);
+export const accountGoogleStart=(intent:'login'|'register'|'link',body:{handle?:string;password?:string;publicProfile?:boolean},token?:string)=>request<{url:string;state:string;binding:string}>('account/google-start',{intent,...body},token);
 export const accountGoogleFinish=(state:string,binding:string,code:string,token?:string)=>request<VerifiedAccount>('account/google-finish',{state,binding,code},token);

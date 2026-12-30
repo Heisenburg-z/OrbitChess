@@ -29,3 +29,11 @@ Existing players can sign in with their username or verified email and password,
 The backend generates five-minute, single-use OAuth state, PKCE challenge and nonce, with a separate random secret kept only in the originating browser tab. Completion requires that secret and (for linking) the original authenticated live session, unchanged credential proof, verified email and distinct Google subject. Google exchanges the authorization code and validates ID token signature, issuer, audience and expiry with the official Google Auth Library; nonce and verified email are separately checked. Access/refresh tokens are not stored. The callback's code and state parameters are removed from browser history immediately on processing. No live Google account was used by automated tests.
 
 References: [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect), [Google token verification](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token), [Google OAuth web-server applications](https://developers.google.com/identity/protocols/oauth2/web-server).
+
+New email and Google registrations share the same public-profile checkbox.
+It is checked by default, explains the public username and rating visibility,
+and can be unchecked before account creation. Verified email is required
+before a profile is listed. Google stores the choice in the bound registration
+flow; linking or logging into an existing account never changes its privacy.
+Old clients omitting the choice are private; existing private accounts, game
+history and online status are not automatically made public.

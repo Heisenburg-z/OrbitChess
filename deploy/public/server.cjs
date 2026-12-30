@@ -62,7 +62,7 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
     if(!allow&&!localHealth){json(res,403,{error:'This website is not allowed.'});return;}
     if(!(req.method==='OPTIONS'?preflightRate:ipRate)(ip)){json(res,429,{error:'Too many requests. Try again shortly.'},allow);return;}
     if(req.method==='OPTIONS'){res.writeHead(204,cors);res.end();return;}
-    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true,accounts:!!accounts,ranked:!!accounts,social:false,rankedChat:!!accounts?.safety,playerDirectory:!!accounts?.social,leaderboards:!!accounts?.social,playerFriends:!!accounts?.social,emailVerification:true,mailConfigured:!!accounts?.mailConfigured,passwordRecovery:!!accounts?.authSecurity?.passwordRecovery,emailLogin:!!accounts,googleSignIn:!!accounts?.authSecurity?.googleConfigured},allow);return;}
+    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true,accounts:!!accounts,ranked:!!accounts,social:false,rankedChat:!!accounts?.safety,playerDirectory:!!accounts?.social,leaderboards:!!accounts?.social,playerFriends:!!accounts?.social,emailVerification:true,mailConfigured:!!accounts?.mailConfigured,passwordRecovery:!!accounts?.authSecurity?.passwordRecovery,emailLogin:!!accounts,signupPublicProfiles:!!accounts,googleSignIn:!!accounts?.authSecurity?.googleConfigured},allow);return;}
     if(req.method!=='POST'){json(res,405,{error:'Method not allowed.'},allow);return;}
     try{
       if(route==='/v1/health')throw new LobbyError('Method not allowed.',405);

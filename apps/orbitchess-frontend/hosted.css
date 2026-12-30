@@ -231,3 +231,8 @@
 .puzzle-side small{font-size:.72rem;line-height:1.55;color:var(--orbit-muted);overflow-wrap:anywhere}
 .puzzle-side small a{color:var(--orbit-accent);text-decoration:underline}
 @media(max-width:670px){.puzzles-page{padding-inline:.65rem}.puzzles-content{padding-top:.8rem}.puzzles-grid{grid-template-columns:minmax(0,1fr)}.puzzle-card{padding:.8rem}.puzzle-score{flex:1;padding:.65rem}.puzzles-intro{gap:.55rem}.puzzles-intro>div:first-child{flex-basis:100%}}
+
+/* Disclose public signup before either email or Google account creation. */
+.account-form .signup-privacy{display:flex;align-items:flex-start;gap:.65rem;padding:.8rem;background:#203b2f;border:1px solid #50795e;border-radius:8px;margin:.35rem 0;font-size:.84rem;cursor:pointer}
+.account-form .signup-privacy input{flex:none;width:18px;height:18px;margin:.1rem 0 0;padding:0;accent-color:#7ce2a8}
+.signup-privacy span{display:grid;gap:.4rem;min-width:0}.signup-privacy small{color:var(--orbit-muted);font-size:.75rem;line-height:1.45;font-weight:400}
