@@ -9,6 +9,7 @@
     {"source":"/play","destination":"/index.html"},
     {"source":"/account","destination":"/index.html"},
     {"source":"/bots","destination":"/index.html"},
+    {"source":"/puzzles","destination":"/index.html"},
     {"source":"/review","destination":"/index.html"},
     {"source":"/dashboard","destination":"/index.html"},
     {"source":"/players","destination":"/index.html"},

@@ -18,6 +18,7 @@ import { readPractice } from './public/practicePosition';
 import { AccountPage } from './public/AccountPage';
 import { PublicGame } from './public/PublicGame';
 import { HomeLobby } from './public/HomeLobby';
+import { PuzzlesPage } from './public/PuzzlesPage';
 import { PlayerDirectory } from './public/PlayerDirectory';
 import { PlayerDashboardExtras } from './public/PlayerDashboardExtras';
 import { checkPublicHealth, publicApi, parseFormat, type TimeFormat } from './public/publicClient';
@@ -71,6 +72,7 @@ function App() {
     try { sessionStorage.removeItem(key); } catch {}
     setBackend(''); setDraft(''); setVerified(false); setError(''); setFallback('');
   }
+  if(path==='/puzzles')return <PuzzlesPage/>;
   if(path==='/account')return <AccountPage/>;
   if(path==='/dashboard')return <PlayerDashboardExtras/>;
   if(path==='/players')return <PlayerDirectory key="directory"/>;

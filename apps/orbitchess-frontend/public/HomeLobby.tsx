@@ -1,21 +1,10 @@
 import React from 'react';
 import Link from '../link';
 import {timeFormats,type TimeFormat} from './publicClient';
+import {DailyPuzzleCard} from './PuzzlesPage';
 
-const opening=['r.bqk.nr','pppp.ppp','..n.....','..b.p...','..B.P...','.....N..','PPPP.PPP','RNBQK..R'];
 const formatIcons:Record<TimeFormat,string>={bullet:'ϟ',blitz3:'⚡',blitz:'⚡',rapid:'◷',classical:'♜'};
 
-function OpeningBoard(){
- return <div className="lobby-board" aria-label="Italian Game position after 1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5" role="img">
-   {opening.flatMap((rank,row)=>Array.from(rank,(piece,col)=>{
-     const light=(row+col)%2===0,last=row===0&&col===5||row===3&&col===2;
-     return <div key={row*8+col} className={'lobby-square '+(light?'light':'dark')+(last?' last':'')}>
-       {col===0&&<small className="lobby-rank" aria-hidden="true">{8-row}</small>}{row===7&&<small className="lobby-file" aria-hidden="true">{'abcdefgh'[col]}</small>}
-       {piece!=='.'&&<img alt="" draggable={false} src={'/pieces/'+(piece===piece.toUpperCase()?'w':'b')+piece.toUpperCase()+'.svg'}/>}
-     </div>;
-   }))}
- </div>;
-}
 type Props={format:TimeFormat;onFormat:(format:TimeFormat)=>void;publicAvailable:boolean;publicReady:boolean|null;privateOpen:boolean;onPrivateToggle:(open:boolean)=>void;privateTools:React.ReactNode};
 export function HomeLobby({format,onFormat,publicAvailable,publicReady,privateOpen,onPrivateToggle,privateTools}:Props){
  const selected=timeFormats[format];
@@ -27,6 +16,7 @@ export function HomeLobby({format,onFormat,publicAvailable,publicReady,privateOp
        <a href="/" className="lobby-nav active" aria-current="page"><span aria-hidden="true">▦</span>Lobby</a>
        <Link href="/account" className="lobby-nav"><span aria-hidden="true">♛</span>Ranked chess</Link>
        <Link href="/bots" className="lobby-nav"><span aria-hidden="true">♞</span>Practice bots</Link>
+       <Link href="/puzzles" className="lobby-nav"><span aria-hidden="true">✦</span>Puzzles</Link>
        <a href="#private-testing" className="lobby-nav" onClick={()=>onPrivateToggle(true)}><span aria-hidden="true">⚙</span>Private testing</a>
        <span className="lobby-nav-label">COMMUNITY</span>
        <Link href="/players" className="lobby-nav"><span aria-hidden="true">♙</span>Players</Link>
@@ -58,12 +48,7 @@ export function HomeLobby({format,onFormat,publicAvailable,publicReady,privateOp
              <Link href="/bots" className="lobby-card lobby-action"><div className="lobby-action-icon mint" aria-hidden="true">♞</div><div><h2>Practice bots</h2><p>Five Stockfish difficulty levels.</p><span>Play the computer →</span></div></Link>
            </div>
          </div>
-         <section className="lobby-card lobby-spotlight" aria-labelledby="spotlight-title">
-           <div className="lobby-section-head"><div><span className="lobby-kicker">OPENING SPOTLIGHT</span><h2 id="spotlight-title">Italian Game</h2></div><span className="lobby-chip">3…Bc5</span></div>
-           <OpeningBoard/>
-           <p>Develop your pieces, control the centre, and prepare to castle.</p>
-           <Link href="/bots" className="lobby-secondary">Practice against Stockfish <span aria-hidden="true">→</span></Link>
-         </section>
+         <DailyPuzzleCard/>
        </div>
        <section className="lobby-card lobby-project" id="private-testing">
          <div><div className="lobby-kicker">DEVORBIT COMMUNITY</div><h2>Help shape OrbitChess.</h2><p>Open-source chess, built together. Public social chess with cameras and microphones is planned; private social chess remains in testing.</p></div>
