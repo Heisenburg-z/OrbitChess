@@ -19,7 +19,7 @@ export function saveToken(token:string){try{if(token)sessionStorage.setItem(toke
 export class PublicError extends Error { constructor(message:string,readonly status:number){super(message);} }
 export async function request<T>(path:string,body?:object,token?:string):Promise<T>{
   if(!publicApi)throw new PublicError('Online play is available from chess.devorbit.co.za.',0);
-  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),9000);
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),path.startsWith('account/')?25000:9000);
   try{
     const response=await fetch(publicApi+'/v1/'+path,{
       method:body===undefined?'GET':'POST',
@@ -42,13 +42,20 @@ const accountKey='orbit-player-account-v1';
 export function readAccountToken(){try{return sessionStorage.getItem(accountKey)||'';}catch{return '';}}
 export function saveAccountToken(token:string){try{if(token)sessionStorage.setItem(accountKey,token);else sessionStorage.removeItem(accountKey);}catch{/* no persistent browser secret */}}
 export type Rating={category:'bullet'|'blitz'|'rapid'|'classical';elo:number;played:number;wins:number;losses:number;draws:number};
-export type PlayerProfile={handle:string;joinedAt:number;ratings:Rating[]};
+export type PlayerProfile={handle:string;joinedAt:number;emailVerified:boolean;ratings:Rating[]};
 export type SavedGame={id:string;format:TimeFormat;status:'rated'|'unrated'|'aborted';startedAt:number;endedAt:number;opponent:string;color:Color;winner:Color|null;reason:Result['reason'];plies:number;ratingBefore:number|null;ratingAfter:number|null;ratingChange:number|null};
 export type SavedGameDetail=SavedGame&{moves:string[];fen:string;white:string;black:string};
-export const accountRegister=(handle:string,password:string)=>request<{token:string;profile:PlayerProfile}>('account/register',{handle,password});
-export const accountLogin=(handle:string,password:string)=>request<{token:string;profile:PlayerProfile}>('account/login',{handle,password});
+export type PendingVerification={verificationRequired:true;pendingToken:string;email:string|null;delivery:'sent'|'failed'|'not-sent'};
+export type VerifiedAccount={token:string;profile:PlayerProfile};
+export type LoginResult=PendingVerification|VerifiedAccount;
+export function readPendingVerification():PendingVerification|null{try{const p=JSON.parse(sessionStorage.getItem('orbit-account-verification')||'null');return p?.verificationRequired===true&&/^[A-Za-z0-9_-]{43}$/.test(p.pendingToken)?p:null;}catch{return null;}}
+export function savePendingVerification(p:PendingVerification|null){try{if(p)sessionStorage.setItem('orbit-account-verification',JSON.stringify(p));else sessionStorage.removeItem('orbit-account-verification');}catch{}}
+export const accountRegister=(handle:string,password:string,email:string)=>request<PendingVerification>('account/register',{handle,password,email});
+export const accountLogin=(handle:string,password:string)=>request<LoginResult>('account/login',{handle,password});
+export const accountVerify=(token:string,code:string)=>request<VerifiedAccount>('account/verify',{code},token);
+export const accountResend=(token:string,email?:string)=>request<{delivery:'sent';email:string}>('account/resend',email?{email}:{},token);
 export const accountProfile=(token:string)=>request<PlayerProfile>('account/profile',{},token);
 export const accountHistory=(token:string,offset=0)=>request<{games:SavedGame[];nextOffset:number|null}>('account/history',{offset},token);
 export const accountGame=(token:string,id:string)=>request<SavedGameDetail>('account/game',{id},token);
 export const accountLogout=(token:string)=>request<{signedOut:boolean}>('account/logout',{},token);
-export async function accountCapability(){try{return (await request<{accounts?:boolean}>('health')).accounts===true;}catch{return false;}}
+export async function accountCapability(){try{const h=await request<{accounts?:boolean;emailVerification?:boolean;mailConfigured?:boolean}>('health');return {available:h.accounts===true&&h.emailVerification===true,mailConfigured:h.mailConfigured===true};}catch{return {available:false,mailConfigured:false};}}

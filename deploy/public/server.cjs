@@ -4,7 +4,7 @@ const net=require('node:net');
 const {createLobby,LobbyError,tokenPattern,keyOf,FORMATS}=require('./lobby.cjs');
 const prodOrigin='https://chess.devorbit.co.za';
 const prodHost='chess-api.devorbit.co.za';
-const routes=new Set(['/v1/health','/v1/session','/v1/status','/v1/join','/v1/cancel','/v1/move','/v1/resign','/v1/ready','/v1/draw','/v1/premove','/v1/account/register','/v1/account/login','/v1/account/logout','/v1/account/profile','/v1/account/history','/v1/account/game']);
+const routes=new Set(['/v1/health','/v1/session','/v1/status','/v1/join','/v1/cancel','/v1/move','/v1/resign','/v1/ready','/v1/draw','/v1/premove','/v1/account/register','/v1/account/login','/v1/account/logout','/v1/account/profile','/v1/account/history','/v1/account/game','/v1/account/verify','/v1/account/resend']);
 function limiter(windowMs,limit,maxKeys=2048,now=Date.now){
   const map=new Map();
   return key=>{
@@ -62,7 +62,7 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
     if(!allow&&!localHealth){json(res,403,{error:'This website is not allowed.'});return;}
     if(!(req.method==='OPTIONS'?preflightRate:ipRate)(ip)){json(res,429,{error:'Too many requests. Try again shortly.'},allow);return;}
     if(req.method==='OPTIONS'){res.writeHead(204,cors);res.end();return;}
-    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true,accounts:!!accounts,ranked:!!accounts,social:false},allow);return;}
+    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true,accounts:!!accounts,ranked:!!accounts,social:false,emailVerification:true,mailConfigured:!!accounts?.mailConfigured},allow);return;}
     if(req.method!=='POST'){json(res,405,{error:'Method not allowed.'},allow);return;}
     try{
       if(route==='/v1/health')throw new LobbyError('Method not allowed.',405);
@@ -79,6 +79,14 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
           const body=await parse(req),handle=typeof body.handle==='string'?body.handle.trim().toLowerCase().slice(0,24):'';
           if(!handleRate(handle))throw new LobbyError('Too many sign-in attempts. Wait a minute.',429);
           json(res,200,await accounts[action](body),allow);return;
+        }
+        if(action==='verify'||action==='resend'){
+          const pending=accounts.authenticatePending(token);
+          if(!pending)throw new LobbyError('Verification session expired. Sign in again.',401);
+          if(!sessionRate(keyOf(token)))throw new LobbyError('Too many verification attempts. Try again shortly.',429);
+          const body=await parse(req);
+          json(res,200,action==='verify'?accounts.verify(pending,body):await accounts.resend(pending,body),allow);
+          return;
         }
         const accountId=accounts.authenticate(token);
         if(!accountId)throw new LobbyError('Sign in again.',401);
@@ -119,7 +127,7 @@ if(require.main===module){
   // Container is unprivileged. Compose publishes only to the host loopback.
   let accounts=null;
   if(process.env.ORBIT_ACCOUNTS_DB){
-    try{process.umask(0o077);accounts=require('./accounts.cjs').openAccounts(process.env.ORBIT_ACCOUNTS_DB);}
+    try{process.umask(0o077);const mail=require('./mail.cjs'),sender=mail.loadMailer();accounts=require('./accounts.cjs').openAccounts(process.env.ORBIT_ACCOUNTS_DB,{sendVerificationMail:sender?sender.send:null,verificationKey:mail.loadVerificationKey()});}
     catch(e){console.error('OrbitChess accounts unavailable; guest lobby remains active.',e.message);}
   }
   const server=makeServer({origin,edge,accounts});if(accounts)server.on('close',()=>accounts.close());server.listen(4290,'0.0.0.0',()=>console.log('OrbitChess public casual game service listening on port 4290; host publication must stay loopback.'));
