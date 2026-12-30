@@ -1,0 +1,19 @@
+Stockfish 19 Lite, single-threaded WebAssembly engine
+Stockfish.js 19.0.2, published at https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.2
+Copyright Stockfish contributors and Chess.com, LLC; see source credits and Copying.txt.
+Licensed GNU General Public License v3 (GPLv3). Unmodified engine files copied
+from the exact pinned stockfish@19.0.2 package; stand-alone worker communicating
+with OrbitChess through standard text UCI commands. OrbitChess's own UI is separate.
+
+Corresponding source available here, at no charge:
+  stockfish-19.0.2-source.tar.gz — exact upstream commit 6ab3d63f7fe06d609b113f1caff2eac039542843
+  nn-61e7af4bb97d.nnue — matching lite neural network
+  Copying.txt — GPLv3 license
+Source repository: https://github.com/nmrugg/stockfish.js/tree/6ab3d63f7fe06d609b113f1caff2eac039542843
+Weights: https://tests.stockfishchess.org/nns?network_name=nn-61e7af4bb97d
+
+The archive contains the C++ source, Emscripten glue, build scripts, build
+instructions and credits. Extract it, put the supplied NNUE file in src/,
+install the upstream documented build tools, then follow its README and
+run the supported lite-single build (node build.js --lite --single-threaded -f).
+No engine source modifications have been made.

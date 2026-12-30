@@ -5,7 +5,9 @@ Visitors open https://chess.devorbit.co.za and click Play online. Two waiting
 guests receive opposite colors in one room automatically; no account, invitation,
 Tailscale configuration or pasted server address. The server, not the browser,
 validates turns, legal moves, promotions, revisions, checkmate and draws.
-This first release is untimed, anonymous, chess-only, and not rated. It cannot
+This first release is anonymous, chess-only, and not rated. It supports server-timed
+Bullet 1+0, Blitz 3+2, Rapid 10+0, and Classical 30+0; each has its own
+matchmaking queue. Timers start once both clients acknowledge readiness. It cannot
 receive chat, camera, microphone, private API messages, bot code or credentials
 from another DevOrbit service. The existing private video pilot is unchanged.
 
@@ -21,7 +23,7 @@ docker compose -f deploy/public/compose.yml ps
 curl -fsS http://127.0.0.1:4290/v1/health
 ```
 
-Expected `{"publicPlay":true,"version":1}`. This creates an isolated Compose
+Expected health includes `"publicPlay":true`, `"version":1`, `"formats":["bullet","blitz","rapid","classical"]`, and `"draw":true`. This creates an isolated Compose
 project `orbitchess-public`; it uses a pinned chess.js package and does not rebuild,
 restart, or share databases with `orbitchess-local` or DevOrbit Hiring. The published
 port is localhost only. The public site will still say the online server is offline
@@ -79,6 +81,16 @@ profiles or archived game histories are stored. Visitor IP addresses are held
 transiently in memory for rate limiting, not written to app logs or a database.
 Guest capabilities are shown only to their browser via session storage. Disconnect
 grace is 90 seconds; the queue lease is 10 seconds. Casual beta is capacity limited.
+Visible Resign and Offer draw controls work on desktop and phone. Offers require
+mutual acceptance, expire on the recipient's next move, and can be declined or
+withdrawn. Timeout is server-adjudicated, with a drawn timeout when the non-flagged
+side has only a king or the engine identifies insufficient material. The game is
+casual, not a comprehensive tournament rules adjudicator. A completed game can be
+replayed in the tab, exported as PGN, and evaluated with **Stockfish 19 Lite** on
+the device. The separate GPLv3 UCI worker is loaded only on explicit post-game
+analysis, not in live games. Source, matching NNUE and GPL license are served
+under /engine/ with pinned checksums. No additional CPU use on the Ubuntu lobby.
+
 No public video/chat until authenticated identity, report/block/skip, moderation,
 age/consent protections and scoped public RTC relay are separately implemented.
 No paid provider or new VPS required for this initial light service.
@@ -95,3 +107,19 @@ results. Tracked separately in #20.
 Sources: [Cloudflare published routes](https://developers.cloudflare.com/cloudflare-one/networks/routes/add-routes/),
 [origin settings](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/origin-parameters/),
 [token-file](https://developers.cloudflare.com/tunnel/reference/run-parameters/).
+
+## Upgrade from the untimed public beta
+
+After merging the timed upgrade and Vercel deployment, rebuild only the lobby:
+
+```bash
+cd ~/Documents/OrbitChess
+git pull --ff-only
+docker compose -f deploy/public/compose.yml up --build -d lobby
+curl -fsS http://127.0.0.1:4290/v1/health
+```
+This restart discards active in-memory games. Wait until no game is in progress
+before restarting. There is no database migration and no need to recreate the
+Cloudflare route, restart the tunnel, or rebuild the private video stack. Old
+cached clients are isolated into the legacy untimed queue; refresh to get all
+four formats. New clients do not silently enter the old untimed server.
