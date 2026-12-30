@@ -32,7 +32,7 @@ used as a From address by that account. The existing Absolute Hosting SMTP
 hostname is `s1.ahmail.co.za`, authenticated STARTTLS on port 587. Use the
 actual hostname supplied by your mail provider if different.
 
-After merging this PR, when no matches are active, run on Ubuntu:
+For first-time setup, when no matches are active, run on Ubuntu. For an existing deployment preserve the enabled pilot flags from the [maintainer upgrade checklist](CONTRIBUTOR_HANDBOOK.md#10-deployment-and-infrastructure-maintainer-only) on any recreate:
 
 ```bash
 cd ~/Documents/OrbitChess

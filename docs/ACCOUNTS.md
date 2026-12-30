@@ -1,12 +1,11 @@
 # OrbitChess player accounts and ranked beta
 
 The existing anonymous guest lobby stays available. Signed-in players get a separate
-timed queue, a private dashboard, saved games and provisional Elo. Ranked text chat includes mute, block and report controls. No camera, mic, public leaderboard or Bot Arena is enabled through these account endpoints.
-The social mode card is a roadmap indicator, not a public video service.
+timed queue, a private dashboard, saved games and provisional Elo. Ranked text chat includes mute, block and report controls. Public leaderboards, community and Bot Arena have separate authorized endpoints; normal ranked games never enable camera/mic. The invited video pilot is separately configured and unrestricted stranger video remains disabled.
 
 ## Install on the existing Ubuntu host
 
-Merge the PR and let Vercel deploy the static frontend. When no games are active:
+For a fresh installation, deploy the reviewed static frontend. For an existing deployment use the [maintainer upgrade checklist](CONTRIBUTOR_HANDBOOK.md#10-deployment-and-infrastructure-maintainer-only) to preserve enabled pilot flags. When no games are active:
 
 ```bash
 cd ~/Documents/OrbitChess

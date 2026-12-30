@@ -12,7 +12,7 @@ matchmaking queue. Timers start once both clients acknowledge readiness. Guest m
 
 ## Start only the public lobby locally
 
-Merge this PR and let Vercel deploy the frontend first. In the existing checkout:
+For initial setup, deploy the reviewed frontend first. In the existing checkout:
 
 ```bash
 cd ~/Documents/OrbitChess
@@ -143,16 +143,16 @@ Sources: [Cloudflare published routes](https://developers.cloudflare.com/cloudfl
 
 ## Upgrade the public lobby
 
-After merging the timed upgrade and Vercel deployment, rebuild only the lobby:
+For backend changes after exact-main CI and Vercel deployment, rebuild only the lobby. This example preserves the current beta configuration (Bot Arena on, video pilot off):
 
 ```bash
 cd ~/Documents/OrbitChess
 git pull --ff-only
-docker compose -f deploy/public/compose.yml up --build -d lobby
+ORBIT_BOT_ARENA=1 ORBIT_VIDEO_PILOT=0 docker compose -f deploy/public/compose.yml up --build -d lobby
 curl -fsS http://127.0.0.1:4290/v1/health
 ```
 This restart discards active in-memory games. Wait until no game is in progress
-before restarting. There is no database migration and no need to recreate the
+before restarting. Review the release-specific migration and private backup requirements; there is no need to recreate the
 Cloudflare route, restart the tunnel, or rebuild the private video stack. Old
 cached clients are isolated into the legacy untimed queue; refresh to get all
 five formats. New clients do not silently enter the old untimed server. Existing four timed
