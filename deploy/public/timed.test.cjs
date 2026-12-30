@@ -3,13 +3,13 @@ const assert=require('node:assert/strict');
 const {createLobby,FORMATS}=require('./lobby.cjs');
 function fixture(opts={}){let t=0;const l=createLobby({now:()=>t,chooseWhite:()=>true,disconnectMs:1e9,...opts});return {l,a:l.createSession().token,b:l.createSession().token,advance:ms=>t+=ms};}
 function timed(l,a,b,format){assert.equal(l.join(a,{format}).format,format);const paired=l.join(b,{format});assert.equal(paired.game.format,format);assert.equal(paired.game.clock.running,false);assert.equal(l.ready(a).game.clock.running,false);const active=l.ready(b).game;assert.equal(active.clock.running,true);return l.status(a).game;}
-test('four fixed public formats pair only with the same format; old clients stay untimed',()=>{
+test('five fixed public formats pair only with the same format; old clients stay untimed',()=>{
  const {l,a,b}=fixture();const c=l.createSession().token,d=l.createSession().token;
  assert.equal(l.join(a,{format:'bullet'}).state,'waiting');assert.equal(l.join(b,{format:'rapid'}).state,'waiting');
  const rapid=l.join(c,{format:'rapid'});assert.equal(rapid.game.id,l.status(b).game.id);assert.equal(l.status(a).state,'waiting');
  const bullet=l.join(d,{format:'bullet'});assert.equal(bullet.game.id,l.status(a).game.id);
  assert.notEqual(rapid.game.id,bullet.game.id);
- assert.deepEqual(Object.keys(FORMATS).filter(x=>x!=='untimed'),['bullet','blitz','rapid','classical']);
+ assert.deepEqual(Object.keys(FORMATS).filter(x=>x!=='untimed'),['bullet','blitz','blitz3','rapid','classical']);
  const e=l.createSession().token;assert.throws(()=>l.join(e,{format:'constructor'}),/supported/);
  assert.equal(l.join(e).format,'untimed');
 });
@@ -54,4 +54,30 @@ test('recipient move implicitly declines offer; draw and clocks survive status/r
  advance(2000);const status=l.status(b).game;assert.equal(status.clock.b,1798000);assert.ok(status.drawOffer);
  const move=l.move(b,{from:'e7',to:'e5',revision:offered.revision}).game;assert.equal(move.drawOffer,null);
  assert.throws(()=>l.draw(b,{action:'accept',offerRevision:offered.drawOffer.revision}),/no longer/);
+});
+
+test('3+0 is separately matched and never grants increment',()=>{
+ const {l,a,b,advance}=fixture();const c=l.createSession().token,d=l.createSession().token;
+ l.join(a,{format:'blitz3'});l.join(b,{format:'blitz'});assert.equal(l.status(a).state,'waiting');
+ l.join(c,{format:'blitz'});assert.equal(l.status(a).state,'waiting');l.join(d,{format:'blitz3'});l.ready(a);let g=l.ready(d).game;
+ assert.equal(g.clock.incrementMs,0);advance(2000);g=l.move(a,{from:'e2',to:'e4',revision:g.revision}).game;assert.equal(g.clock.w,178000);
+});
+test('premove is private, executed once on new board and charged 100ms',()=>{
+ const {l,a,b}=fixture();let g=timed(l,a,b,'blitz3');
+ const queued=l.premove(b,{action:'queue',from:'e7',to:'e5',revision:g.revision}).game;
+ assert.deepEqual(queued.premove,{from:'e7',to:'e5'});assert.equal(l.status(a).game.premove,null);assert.equal(queued.revision,g.revision);
+ g=l.move(a,{from:'e2',to:'e4',revision:g.revision}).game;assert.deepEqual(g.moves,['e4','e5']);assert.equal(g.turn,'w');assert.equal(g.clock.b,179900);assert.equal(l.status(b).game.premove,null);
+});
+test('illegal, canceled, stale, and opponent-piece premoves do not execute',()=>{
+ const {l,a,b}=fixture();let g=timed(l,a,b,'rapid');
+ assert.throws(()=>l.premove(b,{action:'queue',from:'e2',to:'e4',revision:g.revision}),/own piece/);
+ assert.throws(()=>l.premove(b,{action:'queue',from:'e7',to:'e5',revision:-1}),/changed/);
+ l.premove(b,{action:'queue',from:'e7',to:'e5',revision:g.revision});l.premove(b,{action:'cancel'});g=l.move(a,{from:'e2',to:'e4',revision:g.revision}).game;assert.deepEqual(g.moves,['e4']);
+ l.premove(a,{action:'queue',from:'e4',to:'e6',revision:g.revision});g=l.move(b,{from:'e7',to:'e5',revision:g.revision}).game;assert.deepEqual(g.moves,['e4','e5']);assert.equal(l.status(a).game.premove,null);
+});
+test('premove never bypasses flag fall or game result',()=>{
+ const {l,a,b,advance}=fixture();let g=timed(l,a,b,'bullet');
+ g=l.move(a,{from:'e2',to:'e4',revision:g.revision}).game;advance(59950);g=l.move(b,{from:'e7',to:'e5',revision:g.revision}).game;
+ l.premove(b,{action:'queue',from:'b8',to:'c6',revision:g.revision});g=l.move(a,{from:'g1',to:'f3',revision:g.revision}).game;
+ assert.deepEqual(g.moves,['e4','e5','Nf3']);assert.deepEqual(g.result,{reason:'timeout',winner:'w'});assert.equal(l.status(b).game.premove,null);
 });

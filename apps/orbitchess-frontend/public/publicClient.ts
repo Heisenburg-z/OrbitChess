@@ -1,12 +1,13 @@
 export type Color='w'|'b';
 export type Square=string;
-export const timeFormats={bullet:{label:'Bullet',time:'1 + 0'},blitz:{label:'Blitz',time:'3 + 2'},rapid:{label:'Rapid',time:'10 + 0'},classical:{label:'Classical',time:'30 + 0'}} as const;
+export const timeFormats={bullet:{label:'Bullet',time:'1 + 0'},blitz3:{label:'Blitz',time:'3 + 0'},blitz:{label:'Blitz',time:'3 + 2'},rapid:{label:'Rapid',time:'10 + 0'},classical:{label:'Classical',time:'30 + 0'}} as const;
 export type TimeFormat=keyof typeof timeFormats;
 export const formatName=(format?:TimeFormat|'untimed')=>format&&format!=='untimed'?timeFormats[format].label+' '+timeFormats[format].time:'Untimed';
 export const parseFormat=(value:string|null):TimeFormat=>value&&Object.prototype.hasOwnProperty.call(timeFormats,value)?value as TimeFormat:'rapid';
 export type Result={reason:'checkmate'|'draw'|'resigned'|'disconnected'|'time-limit'|'move-limit'|'timeout'|'agreement'|'not-ready';winner:Color|null};
 export type Clock={w:number;b:number;incrementMs:number;running:boolean};
-export type Game={id:string;color:Color;fen:string;turn:Color;revision:number;moves:string[];lastMove:{from:Square;to:Square}|null;result:Result|null;format?:TimeFormat|'untimed';ready?:boolean;clock?:Clock|null;drawOffer?:{by:Color;revision:number}|null};
+export type Premove={from:Square;to:Square;promotion?:'q'|'r'|'b'|'n'};
+export type Game={id:string;color:Color;fen:string;turn:Color;revision:number;moves:string[];lastMove:{from:Square;to:Square}|null;result:Result|null;format?:TimeFormat|'untimed';ready?:boolean;clock?:Clock|null;drawOffer?:{by:Color;revision:number}|null;premove?:Premove|null};
 export type State={state:'idle'}|{state:'waiting';format?:TimeFormat|'untimed'}|{state:'game';game:Game};
 const prod='https://chess.devorbit.co.za';
 const origin=typeof location==='undefined'?'':location.origin;
@@ -33,6 +34,6 @@ async function request<T>(path:string,body?:object,token?:string):Promise<T>{
     throw new PublicError('Online game server is not reachable. Check your internet and retry.',0);
   }finally{clearTimeout(timer);}
 }
-export async function checkPublicHealth(){if(!publicApi)return false;try{const result=await request<{publicPlay:boolean;version:number;formats?:string[]}>('health');return result.publicPlay===true&&result.version===1&&Object.keys(timeFormats).every(f=>result.formats?.includes(f));}catch{return false;}}
+export async function checkPublicHealth(format:TimeFormat='rapid'){if(!publicApi)return false;try{const result=await request<{publicPlay:boolean;version:number;formats?:string[]}>('health');return result.publicPlay===true&&result.version===1&&result.formats?.includes(format)===true;}catch{return false;}}
 export const newSession=()=>request<{token:string}>('session',{});
-export const command=(action:'status'|'join'|'cancel'|'resign'|'move'|'ready'|'draw',token:string,body:object={})=>request<State>(action,body,token);
+export const command=(action:'status'|'join'|'cancel'|'resign'|'move'|'ready'|'draw'|'premove',token:string,body:object={})=>request<State>(action,body,token);

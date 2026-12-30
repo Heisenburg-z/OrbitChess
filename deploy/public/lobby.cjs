@@ -2,7 +2,7 @@
 const { randomBytes, createHash, randomInt } = require('node:crypto');
 const { Chess } = require('chess.js');
 const { performance } = require('node:perf_hooks');
-const FORMATS=Object.freeze({bullet:{baseMs:60_000,incrementMs:0},blitz:{baseMs:180_000,incrementMs:2_000},rapid:{baseMs:600_000,incrementMs:0},classical:{baseMs:1_800_000,incrementMs:0},untimed:null});
+const FORMATS=Object.freeze({bullet:{baseMs:60_000,incrementMs:0},blitz:{baseMs:180_000,incrementMs:2_000},blitz3:{baseMs:180_000,incrementMs:0},rapid:{baseMs:600_000,incrementMs:0},classical:{baseMs:1_800_000,incrementMs:0},untimed:null});
 const keyOf = token => createHash('sha256').update(token).digest('hex');
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const squarePattern = /^[a-h][1-8]$/;
@@ -16,7 +16,7 @@ function createLobby({now=()=>performance.now(), chooseWhite=()=>randomInt(2)===
   const color=(game,id)=>game.white===id?'w':game.black===id?'b':null;
   const complete=(game,reason,winner=null)=>{
     if(game.result)return;
-    game.result={reason,winner}; game.finishedAt=now();game.drawOffer=null;game.revision++;
+    game.result={reason,winner}; game.finishedAt=now();game.drawOffer=null;game.premoves={w:null,b:null};game.revision++;
   };
   function settleClock(g,time){
     if(!g.clock||g.result||g.startedAt===null)return;
@@ -59,7 +59,7 @@ function createLobby({now=()=>performance.now(), chooseWhite=()=>randomInt(2)===
         const time=now(),control=FORMATS[format];
         games.set(id,{id,white,black,format,chess:new Chess(),revision:0,pairedAt:time,
           startedAt:control?null:time,turnStartedAt:time,ready:new Set(),clock:control?{w:control.baseMs,b:control.baseMs,incrementMs:control.incrementMs}:null,
-          result:null,finishedAt:null,lastMove:null,drawOffer:null,lastOffer:{w:-Infinity,b:-Infinity}});
+          result:null,finishedAt:null,lastMove:null,drawOffer:null,premoves:{w:null,b:null},lastOffer:{w:-Infinity,b:-Infinity}});
         sa.gameId=id;sb.gameId=id;
       }
     }
@@ -78,7 +78,7 @@ function createLobby({now=()=>performance.now(), chooseWhite=()=>randomInt(2)===
   function view(id,s){
     const g=s.gameId?games.get(s.gameId):null, side=g&&color(g,id);
     if(g&&side){settleClock(g,now());return {state:'game',game:{id:g.id,color:side,fen:g.chess.fen(),turn:g.chess.turn(),revision:g.revision,moves:g.chess.history(),lastMove:g.lastMove,result:g.result,format:g.format,
-      ready:g.startedAt!==null||g.ready.has(side),clock:g.clock?{...g.clock,running:g.startedAt!==null&&!g.result}:null,drawOffer:g.drawOffer}};}
+      ready:g.startedAt!==null||g.ready.has(side),clock:g.clock?{...g.clock,running:g.startedAt!==null&&!g.result}:null,drawOffer:g.drawOffer,premove:g.premoves[side]}};}
     if(queue.has(id))return {state:'waiting',format:queue.get(id).format};
     return {state:'idle'};
   }
@@ -115,19 +115,59 @@ function createLobby({now=()=>performance.now(), chooseWhite=()=>randomInt(2)===
     if(g.startedAt===null)throw new LobbyError('Waiting for both players.',409);
     if(!Number.isInteger(body.revision)||body.revision!==g.revision)throw new LobbyError('Board changed. Refresh the position and retry.',409);
     if(g.chess.turn()!==side)throw new LobbyError('It is not your turn.',409);
-    if(typeof body.from!=='string'||typeof body.to!=='string'||!squarePattern.test(body.from)||!squarePattern.test(body.to)||
-      (body.promotion!==undefined&&!['q','r','b','n'].includes(body.promotion)))throw new LobbyError('Invalid move.');
-    const legal=g.chess.moves({square:body.from,verbose:true}).find(m=>m.to===body.to&&(m.promotion??undefined)===(body.promotion??undefined));
+    validateSquares(body);
+    const legal=validateMove(g,body);
     if(!legal)throw new LobbyError('Illegal move.');
     settleClock(g,now());if(g.result)throw new LobbyError('Your time expired.',409);
-    const played=g.chess.move({from:body.from,to:body.to,...(body.promotion?{promotion:body.promotion}:{})});
-    if(!played)throw new LobbyError('Illegal move.');
+    g.premoves[side]=null;
+    play(g,side,legal);
+    if(!g.result){
+      const next=g.chess.turn(),queued=g.premoves[next];
+      g.premoves[next]=null;
+      if(queued){
+        const candidate=validateMove(g,queued);
+        // Only run the premove against the actual resulting position. Charge
+        // 100ms minimum; never grant an increment on a flag fall.
+        if(candidate){
+          settleClock(g,now());
+          if(g.clock&&!g.result){
+            g.clock[next]=Math.max(0,g.clock[next]-100);
+            if(g.clock[next]===0){const winner=other(next);const hasMatingPiece=g.chess.board().flat().some(p=>p?.color===winner&&p.type!=='k');complete(g,'timeout',hasMatingPiece&&!g.chess.isInsufficientMaterial()?winner:null);}
+          }
+          if(!g.result)play(g,next,candidate);
+        }
+      }
+    }
+    return view(id,s);
+  }
+  function validateSquares(body){
+    if(typeof body.from!=='string'||typeof body.to!=='string'||!squarePattern.test(body.from)||!squarePattern.test(body.to)||body.from===body.to||
+      (body.promotion!==undefined&&!['q','r','b','n'].includes(body.promotion)))throw new LobbyError('Invalid move.');
+  }
+  function validateMove(g,body){
+    return g.chess.moves({square:body.from,verbose:true}).find(m=>m.to===body.to&&(m.promotion??undefined)===(body.promotion??undefined));
+  }
+  function play(g,side,legal){
+    const played=g.chess.move({from:legal.from,to:legal.to,...(legal.promotion?{promotion:legal.promotion}:{})});
     if(g.clock){g.clock[side]+=g.clock.incrementMs;g.turnStartedAt=now();}
     if(g.drawOffer&&g.drawOffer.by!==side)g.drawOffer=null;
     g.lastMove={from:played.from,to:played.to};g.revision++;
     if(g.chess.isCheckmate())complete(g,'checkmate',other(g.chess.turn()));
     else if(g.chess.isDraw())complete(g,'draw');
     else if(g.chess.history().length>=400)complete(g,'move-limit');
+  }
+  function premove(token,body){
+    sweep();const {id,s}=auth(token);const g=gameFor(id,s),side=color(g,id);
+    if(g.result||g.startedAt===null)throw new LobbyError('No active game.',409);
+    if(body.action==='cancel'){g.premoves[side]=null;return view(id,s);}
+    if(body.action!=='queue')throw new LobbyError('Invalid premove action.');
+    if(g.chess.turn()===side||body.revision!==g.revision)throw new LobbyError('The board changed. Play your move normally.',409);
+    validateSquares(body);
+    const piece=g.chess.get(body.from);
+    if(!piece||piece.color!==side)throw new LobbyError('Choose your own piece.');
+    const promotes=piece.type==='p'&&body.to[1]===(side==='w'?'8':'1');
+    if(promotes!==!!body.promotion)throw new LobbyError('Choose a valid promotion.');
+    g.premoves[side]={from:body.from,to:body.to,...(body.promotion?{promotion:body.promotion}:{})};
     return view(id,s);
   }
   function draw(token,body){
@@ -147,6 +187,6 @@ function createLobby({now=()=>performance.now(), chooseWhite=()=>randomInt(2)===
     return view(id,s);
   }
   function resign(token){sweep();const {id,s}=auth(token);const g=gameFor(id,s);settleClock(g,now());if(!g.result)complete(g,'resigned',other(color(g,id)));return view(id,s);}
-  return {createSession,status,join,cancel,ready,move,draw,resign,sweep,hasSession:token=>tokenPattern.test(token)&&sessions.has(keyOf(token))};
+  return {createSession,status,join,cancel,ready,move,premove,draw,resign,sweep,hasSession:token=>tokenPattern.test(token)&&sessions.has(keyOf(token))};
 }
 module.exports={createLobby,LobbyError,tokenPattern,keyOf,FORMATS};

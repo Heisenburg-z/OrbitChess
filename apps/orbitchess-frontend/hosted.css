@@ -88,3 +88,30 @@
 .public-history .review-move:hover,.public-history .review-move.active{background:#456d51;color:#fff}
 @media(max-width:670px){.public-board-zone{width:min(100%,calc(100dvh - 235px));min-width:min(100%,220px)}.public-clock{min-width:82px;font-size:1.05rem;padding:.35rem .5rem}.public-actions .orbit-cta{min-height:40px;font-size:.82rem}.public-formats button{min-height:52px!important}.analysis-buttons .orbit-cta{flex:1 1 100px}}
 @media(max-width:360px){.public-formats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.public-formats{grid-template-columns:repeat(5,minmax(0,1fr));max-width:34rem}
+.public-square.premove{background:#c77e7e;box-shadow:inset 0 0 0 2px #733d46}
+.public-actions .premove-cancel{flex-basis:100%;min-height:30px;color:#ffe6d2;background:#59383a;border-color:#a06868;font-size:.76rem}
+@media(max-width:520px){.public-formats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:360px){.public-formats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.public-board-wrap{display:flex;gap:0;align-items:stretch;min-width:0}
+.public-board-wrap.with-evaluation{gap:.45rem}
+.public-board-wrap.with-evaluation .public-board{width:calc(100% - 34px);min-width:0}
+.evaluation-bar{flex:0 0 26px;position:relative;border:1px solid #63756a;background:#141b18;border-radius:5px;overflow:hidden;display:flex;align-items:flex-end}
+.evaluation-bar.flipped{align-items:flex-start}
+.evaluation-white{background:#f0e8d5;width:100%;transition:height .2s}
+.evaluation-label{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-90deg);font-size:.7rem;font-weight:850;color:#fff;background:#162923d9;border-radius:3px;padding:2px 4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.evaluation-label.light{color:#172b25;background:#eee6d2de}
+.review-progress{display:grid;gap:.25rem;color:var(--orbit-muted)}.review-progress progress{width:100%;height:.5rem;accent-color:#70d3a2}.review-progress small{font-size:.68rem}
+.review-graph{display:block;width:100%;border:1px solid var(--orbit-line);background:#12251e;border-radius:6px;overflow:hidden}
+.review-counts{display:grid;gap:.1rem;font-size:.73rem}.review-counts>div{display:grid;grid-template-columns:1fr 42px 42px;gap:.25rem;padding:4px 6px;border-radius:4px;align-items:center}.review-counts>div:nth-child(even){background:#203a30}.review-counts strong{text-align:center;font-variant-numeric:tabular-nums}.review-count-head{color:var(--orbit-muted);font-size:.64rem}
+.grade{font-weight:750}.grade.brilliant-candidate{color:#69d9dc}.grade.best{color:#99e7a3}.grade.excellent{color:#a5e1bb}.grade.good{color:#b4cbbb}.grade.inaccuracy{color:#e5d073}.grade.mistake{color:#ffb078}.grade.blunder{color:#ff928a}
+.move-grade{margin-left:.25em;font-size:.8rem}.board-grade{position:absolute;right:1px;top:1px;z-index:3;min-width:18px;height:18px;border-radius:6px;background:#172b25;display:grid;place-items:center;padding:0 2px;border:1px solid #ffffff8c;font-size:.72rem}
+.review-explanation{border:1px solid var(--orbit-line);border-radius:8px;background:#203a30;padding:.65rem;display:grid;gap:.35rem}.review-explanation strong{font-size:.85rem}.review-explanation small{font-size:.68rem;color:var(--orbit-muted)}
+.review-line{font-family:ui-monospace,monospace}
+.public-game-grid:has(.with-evaluation){align-items:start}.public-game-grid:has(.with-evaluation) .public-game-info{align-self:start}
+@media(max-width:670px){.public-board-wrap.with-evaluation .public-board{width:calc(100% - 26px)}.evaluation-bar{flex-basis:20px}.public-board-wrap.with-evaluation{gap:6px}.public-board-zone:has(.premove-cancel){width:min(100%,calc(100dvh - 275px))}}
+@media(prefers-reduced-motion:reduce){.evaluation-white{transition:none}}
+.board-review-nav{gap:.5rem;padding:.35rem .45rem;background:#172b25;border:1px solid var(--orbit-line);border-radius:8px}
+.board-review-nav button{min-height:36px;min-width:38px}
+@media(min-width:900px){.public-game-grid:has(.with-evaluation){max-width:1000px;grid-template-columns:minmax(0,560px) minmax(300px,380px);gap:1.35rem}.public-board-zone:has(.with-evaluation){max-width:560px;position:sticky;top:12px;align-self:start}}
+@media(max-width:670px){.board-review-nav button{min-height:34px;min-width:30px}}
