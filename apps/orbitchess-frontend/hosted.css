@@ -3,3 +3,8 @@
 .hosted-form label { font-weight:650; }
 .hosted-form input { border:1px solid var(--orbit-line); border-radius:.5rem; background:var(--orbit-bg); color:var(--orbit-text); padding:.7rem; width:100%; min-width:0; font-size:16px; }
 .hosted-form p { color:var(--orbit-muted); font-size:.8rem; line-height:1.5; }
+.hosted-form button:disabled { opacity: .7; cursor: wait; }
+.hosted-feedback:empty { display: none; }
+.hosted-feedback { display: grid; gap: .6rem; }
+.hosted-feedback .hosted-error { color: #f8c3ab; font-size: .9rem; }
+.hosted-feedback a { color: var(--orbit-accent); text-decoration: underline; font-size: .9rem; padding-block: .25rem; }
