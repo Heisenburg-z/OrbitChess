@@ -10,7 +10,7 @@ export function exportPgn(game:Game){
   const pgn=chess.pgn({maxWidth:80});
   return /(?:1-0|0-1|1\/2-1\/2|\*)\s*$/.test(pgn)?pgn:pgn+' '+result;
 }
-function download(game:Game){
+export function download(game:Game){
  const blob=new Blob([exportPgn(game)],{type:'application/x-chess-pgn;charset=utf-8'});
  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='OrbitChess-game.pgn';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
@@ -86,7 +86,7 @@ export function AnalysisPanel({game,ply,onPly,data,onData}:{game:Game;ply:number
  const points=Object.entries(data.evaluations).sort(([a],[b])=>+a-+b).map(([i,e])=>[Number(i)/Math.max(1,total-1)*280,58-expectedWhite(e)*56]);
  return <div className="public-analysis">
    <h2>Game review</h2><p>Stockfish 19 Lite runs locally. Full-game review grades moves using approximate evaluation changes, with an independent, transparent grading scale.</p>
-   <div className="analysis-buttons"><button className="orbit-cta orbit-cta--primary" disabled={busy||done===total} onClick={()=>analyze(true)}>{done===total?'Game analyzed':done?'Continue review':'Analyze full game'}</button>{busy?<button className="orbit-cta" onClick={()=>{stop();setStatus('idle');}}>Stop</button>:<button className="orbit-cta" onClick={()=>download(game)}>Download PGN</button>}</div>
+   <div className="analysis-buttons"><button className="orbit-cta orbit-cta--primary" disabled={busy||done===total} onClick={()=>analyze(true)}>{done===total?'Game analyzed':done?'Continue review':'Analyze full game'}</button>{busy&&<button className="orbit-cta" onClick={()=>{stop();setStatus('idle');}}>Stop</button>}</div>
    <div className="review-progress"><progress value={done} max={total} aria-label="Positions analyzed"/><small>{busy?(status==='loading'?'Loading Stockfish…':progress):done+' / '+total+' positions analyzed'}</small></div>
    {grade&&<div className="review-explanation"><strong className={'grade '+gradeClass(grade.grade)}>{grade.symbol} {game.moves[ply-1]} · {grade.grade}</strong><p>{grade.explanation}{grade.best&&grade.grade!=='Best'&&grade.grade!=='Brilliant candidate'?' Engine preferred '+grade.best+'.':''}</p><small>Estimated advantage lost: {Math.round(grade.loss*100)} percentage points</small></div>}
    <div className="analysis-score" aria-live="polite"><span>{evaluation?formatEval(evaluation):'—'}</span><div><strong>{evaluation?.best?'Best move: '+evaluation.best:chess.isGameOver()?'Final position':'Local evaluation'}</strong><small>{evaluation?(evaluation.depth?'White perspective · depth '+evaluation.depth:'Exact terminal result'):'Position not analyzed yet'}</small></div></div>
@@ -95,7 +95,7 @@ export function AnalysisPanel({game,ply,onPly,data,onData}:{game:Game;ply:number
    {points.length>1&&<svg className="review-graph" viewBox="0 0 280 60" role="img" aria-label="Estimated evaluation history"><path d="M0 30 H280" stroke="#72867b" strokeDasharray="3 4" fill="none"/><polyline points={points.map(p=>p.join(',')).join(' ')} fill="none" stroke="#8be6b6" strokeWidth="2"/><path d={'M'+ply/Math.max(1,total-1)*280+' 0 V60'} stroke="#e7c783" strokeWidth="1.5"/></svg>}
    {Object.keys(data.grades).length>0&&<div className="review-counts"><div className="review-count-head"><span>Move quality</span><span>White</span><span>Black</span></div>{labels.map(label=><div key={label}><span className={'grade '+gradeClass(label)}>{label}</span><strong>{counts(1,label)}</strong><strong>{counts(0,label)}</strong></div>)}</div>}
    {error&&<p role="alert">{error}</p>}
-   <div className="analysis-buttons"><button className="orbit-cta" disabled={busy||chess.isGameOver()} onClick={()=>analyze(false)}>Analyze position deeper</button>{busy&&<button className="orbit-cta" onClick={()=>download(game)}>Download PGN</button>}</div>
+   <div className="analysis-buttons"><button className="orbit-cta" disabled={busy||chess.isGameOver()} onClick={()=>analyze(false)}>Analyze position deeper</button></div>
    <small>Move grades are estimates at limited depth. Brilliant candidates flag promising material sacrifices, not a guaranteed tactical judgment.</small>
    <div className="analysis-attribution"><a href="/engine/Copying.txt" target="_blank" rel="noreferrer">Stockfish GPLv3</a> · <a href="/engine/SOURCE.txt" target="_blank" rel="noreferrer">Corresponding source</a></div>
  </div>;

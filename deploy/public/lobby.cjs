@@ -128,14 +128,7 @@ function createLobby({now=()=>performance.now(), chooseWhite=()=>randomInt(2)===
         const candidate=validateMove(g,queued);
         // Only run the premove against the actual resulting position. Charge
         // 100ms minimum; never grant an increment on a flag fall.
-        if(candidate){
-          settleClock(g,now());
-          if(g.clock&&!g.result){
-            g.clock[next]=Math.max(0,g.clock[next]-100);
-            if(g.clock[next]===0){const winner=other(next);const hasMatingPiece=g.chess.board().flat().some(p=>p?.color===winner&&p.type!=='k');complete(g,'timeout',hasMatingPiece&&!g.chess.isInsufficientMaterial()?winner:null);}
-          }
-          if(!g.result)play(g,next,candidate);
-        }
+        if(candidate)playPremove(g,next,candidate);
       }
     }
     return view(id,s);
@@ -156,17 +149,38 @@ function createLobby({now=()=>performance.now(), chooseWhite=()=>randomInt(2)===
     else if(g.chess.isDraw())complete(g,'draw');
     else if(g.chess.history().length>=400)complete(g,'move-limit');
   }
+  function playPremove(g,side,legal){
+    settleClock(g,now());
+    if(g.clock&&!g.result){
+      g.clock[side]=Math.max(0,g.clock[side]-100);
+      if(g.clock[side]===0){const winner=other(side);const hasMatingPiece=g.chess.board().flat().some(p=>p?.color===winner&&p.type!=='k');complete(g,'timeout',hasMatingPiece&&!g.chess.isInsufficientMaterial()?winner:null);}
+    }
+    if(!g.result)play(g,side,legal);
+  }
   function premove(token,body){
     sweep();const {id,s}=auth(token);const g=gameFor(id,s),side=color(g,id);
     if(g.result||g.startedAt===null)throw new LobbyError('No active game.',409);
+    if(body.gameId!==undefined&&body.gameId!==g.id)throw new LobbyError('The game changed. Retry on the current board.',409);
     if(body.action==='cancel'){g.premoves[side]=null;return view(id,s);}
     if(body.action!=='queue')throw new LobbyError('Invalid premove action.');
-    if(g.chess.turn()===side||body.revision!==g.revision)throw new LobbyError('The board changed. Play your move normally.',409);
+    // Bind the request to a game and actual ply, independent of draw-only
+    // revisions. A queue request racing exactly one opponent move may run
+    // immediately, but never after multiple moves or in a different game.
+    const currentPly=g.chess.history().length,currentTurn=g.chess.turn()===side;
+    const modern=body.gameId===g.id&&Number.isInteger(body.ply)&&body.ply>=0;
+    const late=modern&&currentTurn&&body.ply===currentPly-1;
+    const queue=modern?!currentTurn&&body.ply===currentPly:!currentTurn&&body.revision===g.revision;
+    if(!late&&!queue)throw new LobbyError('The board changed. Play your move normally.',409);
     validateSquares(body);
     const piece=g.chess.get(body.from);
     if(!piece||piece.color!==side)throw new LobbyError('Choose your own piece.');
     const promotes=piece.type==='p'&&body.to[1]===(side==='w'?'8':'1');
     if(promotes!==!!body.promotion)throw new LobbyError('Choose a valid promotion.');
+    if(late){
+      const candidate=validateMove(g,body);
+      if(!candidate)throw new LobbyError('Premove is no longer legal.',409);
+      g.premoves[side]=null;playPremove(g,side,candidate);return view(id,s);
+    }
     g.premoves[side]={from:body.from,to:body.to,...(body.promotion?{promotion:body.promotion}:{})};
     return view(id,s);
   }

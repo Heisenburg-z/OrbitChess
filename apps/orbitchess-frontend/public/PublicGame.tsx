@@ -3,8 +3,10 @@ import {Chess,type Square as ChessSquare} from 'chess.js';
 import Link from '../link';
 import {useRouter} from '../navigation';
 import {command,newSession,readToken,saveToken,PublicError,publicApi,checkPublicHealth,formatName,type TimeFormat,type State,type Game,type Color} from './publicClient';
-import {AnalysisPanel,EvaluationBar,replay} from './AnalysisPanel';
-import {emptyReview,gradeClass,type ReviewData} from './reviewModel';
+import {AnalysisPanel,EvaluationBar,replay,download} from './AnalysisPanel';
+import {emptyReview,gradeClass,type ReviewData,type Evaluation} from './reviewModel';
+import {VariationPanel} from './VariationPanel';
+import {BoardArrows,type BoardMark} from './BoardArrows';
 
 const files='abcdefgh',ranks='87654321';
 const pieceNames:Record<string,string>={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'};
@@ -23,9 +25,14 @@ export function PublicGame({requestedFormat='rapid'}:{requestedFormat?:TimeForma
   const router=useRouter();
   const [state,setState]=useState<State>({state:'idle'}),[phase,setPhase]=useState<'starting'|'ready'|'failed'>('starting');
   const [error,setError]=useState(''),[online,setOnline]=useState(false),[busy,setBusy]=useState(false);
-  const [selected,setSelected]=useState<ChessSquare|null>(null),[promotion,setPromotion]=useState<{from:ChessSquare;to:ChessSquare;queued?:boolean}|null>(null);
+  const [selected,setSelected]=useState<ChessSquare|null>(null),[promotion,setPromotion]=useState<{from:ChessSquare;to:ChessSquare;queued?:{gameId:string;ply:number;revision:number};local?:boolean}|null>(null);
   const [reviewPly,setReviewPly]=useState<number|null>(null),[clockTick,setClockTick]=useState(0);
   const [reviewData,setReviewData]=useState<ReviewData>(emptyReview);
+  const [exploring,setExploring]=useState(false),[branch,setBranch]=useState<string[]>([]);
+  const [variationEval,setVariationEval]=useState<Evaluation|undefined>();
+  const [marks,setMarks]=useState<BoardMark[]>([]),[previewMark,setPreviewMark]=useState<BoardMark|null>(null);
+  const pointerStart=useRef<{square:ChessSquare;button:number}|null>(null),suppressClick=useRef(false);
+  const [pendingPremove,setPendingPremove]=useState<{from:ChessSquare;to:ChessSquare}|null>(null);
   const receivedAt=useRef(0);
   const token=useRef(''),running=useRef(false),mounted=useRef(false),epoch=useRef(0),pollTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   const latest=useRef<State>({state:'idle'});
@@ -74,7 +81,7 @@ export function PublicGame({requestedFormat='rapid'}:{requestedFormat?:TimeForma
         try{const current=latest.current;const next=await command(current.state==='game'&&current.game.clock&&!current.game.ready&&!current.game.result?'ready':'status',token.current);if(!stopped&&generation===epoch.current){apply(next);setError('');}}
         catch(e){if(!stopped&&generation===epoch.current)report(e);}
       }
-      if(!stopped)pollTimer.current=setTimeout(poll,1500);
+      if(!stopped){const current=latest.current;pollTimer.current=setTimeout(poll,current.state==='game'&&!current.game.result&&current.game.turn!==current.game.color?750:1500);}
     }
     pollTimer.current=setTimeout(poll,1500);
     return()=>{stopped=true;if(pollTimer.current)clearTimeout(pollTimer.current);};
@@ -89,43 +96,110 @@ export function PublicGame({requestedFormat='rapid'}:{requestedFormat?:TimeForma
         if(action==='cancel'&&result.state==='idle')router.push('/');
       }
     }catch(e){if(mounted.current&&generation===epoch.current){report(e);setSelected(null);setPromotion(null);}}
-    finally{running.current=false;if(mounted.current)setBusy(false);}
+    finally{running.current=false;if(mounted.current){setBusy(false);setPendingPremove(null);}}
   }
   const game=state.state==='game'?state.game:null;
   const review=!!game?.result&&reviewPly!==null;
-  const position=useMemo(()=>game?(review&&reviewPly!==null?replay(game.moves,reviewPly):new Chess(game.fen)):null,[game?.fen,game?.id,reviewPly,review]); // replay only after result
-  const legal=useMemo(()=>selected&&position&&!review?position.moves({square:selected,verbose:true}):[],[position,selected,review]);
+  const reviewMoves=useMemo(()=>review&&game&&reviewPly!==null?[...game.moves.slice(0,reviewPly),...branch]:[],[review,game?.id,reviewPly,branch]);
+  const position=useMemo(()=>game?(review?replay(reviewMoves,reviewMoves.length):new Chess(game.fen)):null,[game?.fen,game?.id,reviewMoves,review]);
+  const legal=useMemo(()=>selected&&position?position.moves({square:selected,verbose:true}):[],[position,selected]);
   const replayedMoves=review&&position?position.history({verbose:true}):[];
   const lastMove=review?replayedMoves[replayedMoves.length-1]??null:game?.lastMove;
-  useEffect(()=>{setSelected(null);setPromotion(null);},[game?.id,game?.revision]);
-  useEffect(()=>{setReviewPly(null);setReviewData(emptyReview());},[game?.id]);
+  useEffect(()=>{setSelected(null);setPromotion(null);setReviewPly(null);setReviewData(emptyReview());setBranch([]);setExploring(false);setVariationEval(undefined);setMarks([]);setPreviewMark(null);},[game?.id]);
+  useEffect(()=>{
+    if(!game||game.result){setSelected(null);setPromotion(null);return;}
+    // Polling or a draw offer must not erase a user's in-progress drag/click.
+    if(selected&&position?.get(selected)?.color!==game.color)setSelected(null);
+  },[game?.revision,game?.result,game?.id]);
   const active=!!game&&!game.result&&(!game.clock||game.clock.running);
   const runningClock=game?.clock?.running===true;
   useEffect(()=>{if(!runningClock)return;const id=setInterval(()=>setClockTick(performance.now()),150);return()=>clearInterval(id);},[runningClock]);
   const canMove=!!game&&online&&active&&game.turn===game.color&&!busy;
   const canPremove=!!game&&game.premove!==undefined&&online&&active&&game.turn!==game.color&&!busy;
-  const canSelect=canMove||canPremove;
+  const canExplore=review&&!!position&&!position.isGameOver();
+  const canSelect=canMove||canPremove||canExplore;
+  const selectColor=review?position?.turn():game?.color;
+  const displayedPremove=pendingPremove??game?.premove;
+  const navigateReview=useCallback((ply:number)=>{
+    setReviewPly(ply);setBranch([]);setExploring(false);setVariationEval(undefined);setSelected(null);setPromotion(null);setMarks([]);setPreviewMark(null);
+  },[]);
+  useEffect(()=>{
+    if(!review||reviewPly===null)return;
+    const max=game!.moves.length;
+    function key(e:KeyboardEvent){
+      const element=e.target as HTMLElement|null;
+      if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||element?.matches('input,textarea,select,[contenteditable="true"]'))return;
+      const next=e.key==='ArrowUp'?0:e.key==='ArrowDown'?max:e.key==='ArrowLeft'?Math.max(0,reviewPly!-1):e.key==='ArrowRight'?Math.min(max,reviewPly!+1):null;
+      if(next===null)return;e.preventDefault();navigateReview(next);
+    }
+    window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);
+  },[review,reviewPly,game?.moves.length,navigateReview]);
   function clockLabel(side:Color){if(!game?.clock)return null;const clock=game.clock;const ticking=clock.running&&game.turn===side;const remaining=clock[side]-(ticking?Math.max(0,clockTick-receivedAt.current):0);return <span className={'public-clock '+(ticking?'active':'')+(remaining<=10000?' low':'')} aria-label={colorName(side)+' time '+formatClock(remaining)}>{formatClock(remaining)}</span>;}
   const opponent=game?.color==='w'?'b':'w';
+  function addVariation(from:ChessSquare,to:ChessSquare,piece?:'q'|'r'|'b'|'n'){
+    if(!review||!position||position.isGameOver())return;
+    const next=replay(reviewMoves,reviewMoves.length);
+    try{
+      const move=next.move({from,to,...(piece?{promotion:piece}:{})});
+      setExploring(true);setBranch(old=>[...old,move.san]);setVariationEval(undefined);setSelected(null);setPromotion(null);setMarks([]);
+    }catch{setSelected(null);setPromotion(null);}
+  }
+  function queuePremove(from:ChessSquare,to:ChessSquare,observed:{gameId:string;ply:number;revision:number},piece?:'q'|'r'|'b'|'n'){
+    setPendingPremove({from,to});
+    void act('premove',{action:'queue',from,to,...observed,...(piece?{promotion:piece}:{})});
+  }
   function attempt(from:ChessSquare,to:ChessSquare){
     if(!canSelect||!position||!game)return;
     if(canPremove){
       const piece=position.get(from);
       if(!piece||piece.color!==game.color||from===to){setSelected(null);return;}
-      if(piece.type==='p'&&to[1]===(game.color==='w'?'8':'1')){setPromotion({from,to,queued:true});return;}
-      void act('premove',{action:'queue',from,to,revision:game.revision});return;
+      const observed={gameId:game.id,ply:game.moves.length,revision:game.revision};
+      if(piece.type==='p'&&to[1]===(game.color==='w'?'8':'1')){setPromotion({from,to,queued:observed});return;}
+      queuePremove(from,to,observed);return;
     }
     const moves=position.moves({square:from,verbose:true}).filter(m=>m.to===to);
     if(!moves.length){setSelected(null);return;}
-    if(moves.some(m=>m.promotion)){setPromotion({from,to});return;}
+    if(moves.some(m=>m.promotion)){setPromotion({from,to,local:review});return;}
+    if(review){addVariation(from,to);return;}
     void act('move',{from,to,revision:game.revision});
   }
   function click(square:ChessSquare){
-    if(!canSelect||!position||!game)return;
+    if(suppressClick.current||!canSelect||!position||!game)return;
     const piece=position.get(square);
-    if(canPremove&&selected&&square!==selected&&piece?.color!==game.color){attempt(selected,square);return;}
+    if(canPremove&&selected&&square!==selected&&piece?.color!==selectColor){attempt(selected,square);return;}
     if(selected&&legal.some(move=>move.to===square)){attempt(selected,square);return;}
-    setSelected(piece?.color===game.color?(selected===square?null:square):null);
+    setSelected(piece?.color===selectColor?(selected===square?null:square):null);
+  }
+  function squareAt(e:React.PointerEvent):ChessSquare|null{
+    const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-square]');
+    const square=target?.getAttribute('data-square');return square&&/^[a-h][1-8]$/.test(square)?square as ChessSquare:null;
+  }
+  function pointerDown(e:React.PointerEvent){
+    if(e.pointerType!=='mouse')return;
+    const square=squareAt(e);if(!square)return;
+    if(e.button===2){e.preventDefault();pointerStart.current={square,button:2};setPreviewMark(null);return;}
+    if(e.button===0){setMarks([]);setPreviewMark(null);pointerStart.current=canSelect&&position?.get(square)?.color===selectColor?{square,button:0}:null;}
+  }
+  function pointerMove(e:React.PointerEvent){
+    const start=pointerStart.current;if(start?.button===2&&(e.buttons & 2)){const square=squareAt(e);if(square)setPreviewMark({from:start.square,to:square});}
+  }
+  function pointerUp(e:React.PointerEvent){
+    const start=pointerStart.current;pointerStart.current=null;setPreviewMark(null);
+    if(!start||start.button!==e.button)return;
+    const square=squareAt(e);if(!square)return;
+    if(e.button===2){
+      e.preventDefault();const mark={from:start.square,to:square};
+      setMarks(old=>old.some(a=>a.from===mark.from&&a.to===mark.to)?old.filter(a=>a.from!==mark.from||a.to!==mark.to):[...old.slice(-31),mark]);return;
+    }
+    if(e.button===0&&start.square!==square){
+      suppressClick.current=true;setTimeout(()=>{suppressClick.current=false;},0);attempt(start.square,square);
+    }
+  }
+  function choosePromotion(piece:'q'|'r'|'b'|'n'){
+    if(!promotion||!game||busy)return;
+    if(promotion.local){addVariation(promotion.from,promotion.to,piece);return;}
+    if(promotion.queued){queuePremove(promotion.from,promotion.to,promotion.queued,piece);return;}
+    void act('move',{from:promotion.from,to:promotion.to,promotion:piece,revision:game.revision});
   }
   function quit(){
     if(game&&!game.result){if(window.confirm('Resign this game?'))void act('resign');}
@@ -144,30 +218,29 @@ export function PublicGame({requestedFormat='rapid'}:{requestedFormat?:TimeForma
       {phase==='ready'&&game&&position&&<div className="public-game-grid">
         <section className="public-board-zone">
           <div className="public-player"><span className="public-avatar">♟</span><div><strong>Opponent</strong><small>{colorName(opponent)}</small></div>{clockLabel(opponent)??<span className={'public-turn '+(game.turn!==game.color&&!game.result?'active':'')}>{game.turn!==game.color&&!game.result?'To move':'Guest'}</span>}</div>
-          <div className={'public-board-wrap '+(review?'with-evaluation':'')}>{review&&<EvaluationBar evaluation={reviewData.evaluations[reviewPly!]} flipped={game.color==='b'}/>}<div className="public-board" aria-label="Chessboard">
+          <div className={'public-board-wrap '+(review?'with-evaluation':'')}>{review&&<EvaluationBar evaluation={exploring?variationEval:reviewData.evaluations[reviewPly!]} flipped={game.color==='b'}/>}<div className="public-board-surface" onContextMenu={e=>e.preventDefault()} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={()=>{pointerStart.current=null;setPreviewMark(null);}}><div className="public-board" aria-label="Chessboard">
             {(game.color==='w'?ranks:ranks.split('').reverse().join('')).split('').flatMap((rank,row)=>(game.color==='w'?files:files.split('').reverse().join('')).split('').map((file,col)=>{
-              const square=(file+rank) as ChessSquare;const piece=position.get(square);const target=canMove&&legal.some(m=>m.to===square);const last=lastMove?.from===square||lastMove?.to===square;
-              return <button key={square} type="button" aria-label={square+(piece?' '+colorName(piece.color)+' '+pieceNames[piece.type]:' empty')} aria-pressed={selected===square} className={'public-square '+((row+col)%2===0?'light':'dark')+(selected===square?' selected':'')+(last?' last':'')+(target?' legal':'')+(!review&&(game.premove?.from===square||game.premove?.to===square)?' premove':'')} onClick={()=>click(square)}
-                draggable={canSelect&&piece?.color===game.color} onDragStart={e=>{if(!canSelect||piece?.color!==game.color){e.preventDefault();return;}setSelected(square);e.dataTransfer.setData('text/plain',square);}}
-                onDragOver={e=>{if(canSelect)e.preventDefault();}} onDrop={e=>{e.preventDefault();const from=e.dataTransfer.getData('text/plain');if(/^[a-h][1-8]$/.test(from))attempt(from as ChessSquare,square);}}>
+              const square=(file+rank) as ChessSquare;const piece=position.get(square);const target=(canMove||canExplore)&&legal.some(m=>m.to===square);const last=lastMove?.from===square||lastMove?.to===square;
+              return <button key={square} data-square={square} type="button" aria-label={square+(piece?' '+colorName(piece.color)+' '+pieceNames[piece.type]:' empty')} aria-pressed={selected===square} className={'public-square '+((row+col)%2===0?'light':'dark')+(selected===square?' selected':'')+(last?' last':'')+(target?' legal':'')+(!review&&(displayedPremove?.from===square||displayedPremove?.to===square)?' premove':'')} onClick={()=>click(square)}
+                draggable={false}>
                 {col===0&&<span className="public-coordinate rank">{rank}</span>}{row===7&&<span className="public-coordinate file">{file}</span>}{piece&&<Piece color={piece.color} type={piece.type}/>}
-                {review&&lastMove?.to===square&&reviewData.grades[reviewPly!]?<span title={reviewData.grades[reviewPly!].grade} className={'board-grade grade '+gradeClass(reviewData.grades[reviewPly!].grade)}>{reviewData.grades[reviewPly!].symbol}</span>:null}
+                {review&&!exploring&&lastMove?.to===square&&reviewData.grades[reviewPly!]?<span title={reviewData.grades[reviewPly!].grade} className={'board-grade grade '+gradeClass(reviewData.grades[reviewPly!].grade)}>{reviewData.grades[reviewPly!].symbol}</span>:null}
               </button>;
             }))}
-          </div></div>
+          </div><BoardArrows marks={previewMark?[...marks,previewMark]:marks} color={game.color}/></div></div>
           <div className="public-player"><span className="public-avatar">♙</span><div><strong>You</strong><small>{colorName(game.color)} · {active&&game.turn===game.color?'Your move':'Guest'}</small></div>{clockLabel(game.color)??<span className={'public-turn '+(game.turn===game.color&&!game.result?'active':'')}>{game.turn===game.color&&!game.result?'Your move':'Guest'}</span>}</div>
           {!game.result&&<div className="public-actions">
-            {game.premove&&<button className="orbit-cta premove-cancel" onClick={()=>void act('premove',{action:'cancel'})} disabled={busy}>Cancel {game.premove.from}–{game.premove.to}</button>}
+            {displayedPremove&&<button className="orbit-cta premove-cancel" onClick={()=>void act('premove',{action:'cancel',gameId:game.id})} disabled={busy}>{pendingPremove?'Queuing…':'Cancel '+displayedPremove.from+'–'+displayedPremove.to}</button>}
             <button className="orbit-cta public-resign" onClick={quit} disabled={busy}>⚑ Resign</button>
             <button className="orbit-cta" onClick={()=>void act('draw',{action:'offer'})} disabled={busy||!active||!online||!!game.drawOffer}>½ Offer draw</button>
           </div>}
           {!game.result&&game.drawOffer&&<div className="public-draw-offer" role="status">{game.drawOffer.by===game.color?<><span>Draw offered. Waiting for opponent.</span><button className="orbit-cta" disabled={busy} onClick={()=>void act('draw',{action:'withdraw',offerRevision:game.drawOffer!.revision})}>Withdraw</button></>:<><span>Opponent offers a draw.</span><button className="orbit-cta orbit-cta--primary" disabled={busy} onClick={()=>void act('draw',{action:'accept',offerRevision:game.drawOffer!.revision})}>Accept draw</button><button className="orbit-cta" disabled={busy} onClick={()=>void act('draw',{action:'decline',offerRevision:game.drawOffer!.revision})}>Decline</button></>}</div>}
-          {review&&<div className="analysis-nav board-review-nav"><button aria-label="First position" onClick={()=>setReviewPly(0)} disabled={reviewPly===0}>|‹</button><button aria-label="Previous position" onClick={()=>setReviewPly(Math.max(0,reviewPly!-1))} disabled={reviewPly===0}>‹</button><span>{reviewPly}/{game.moves.length} plies</span><button aria-label="Next position" onClick={()=>setReviewPly(Math.min(game.moves.length,reviewPly!+1))} disabled={reviewPly===game.moves.length}>›</button><button aria-label="Last position" onClick={()=>setReviewPly(game.moves.length)} disabled={reviewPly===game.moves.length}>›|</button></div>}
-          {game.result&&<div className="public-actions"><button className="orbit-cta orbit-cta--primary" onClick={()=>setReviewPly(game.moves.length)}>Review game</button><button className="orbit-cta" onClick={()=>void act('join',{format:requestedFormat})} disabled={busy}>Play again</button></div>}
-          {promotion&&<div className="public-promotion"  role="group" aria-label="Choose promotion"><span>Promote to</span>{(['q','r','b','n'] as const).map(piece=><button key={piece} aria-label={'Promote to '+pieceNames[piece]} onClick={()=>void act(promotion.queued?'premove':'move',{...(promotion.queued?{action:'queue'}:{}),from:promotion.from,to:promotion.to,promotion:piece,revision:game.revision})}><Piece color={game.color} type={piece}/></button>)}<button onClick={()=>setPromotion(null)}>Cancel</button></div>}
+          {review&&<div className="analysis-nav board-review-nav"><button aria-label="First position" onClick={()=>navigateReview(0)} disabled={reviewPly===0}>|‹</button><button aria-label="Previous position" onClick={()=>navigateReview(Math.max(0,reviewPly!-1))} disabled={reviewPly===0}>‹</button><span>{reviewPly}/{game.moves.length} plies{exploring?' · variation':''}</span><button aria-label="Next position" onClick={()=>navigateReview(Math.min(game.moves.length,reviewPly!+1))} disabled={reviewPly===game.moves.length}>›</button><button aria-label="Last position" onClick={()=>navigateReview(game.moves.length)} disabled={reviewPly===game.moves.length}>›|</button></div>}
+          {game.result&&<div className="public-actions"><button className="orbit-cta orbit-cta--primary" onClick={()=>navigateReview(game.moves.length)}>Review game</button><button className="orbit-cta" onClick={()=>download(game)}>Download PGN</button><button className="orbit-cta" onClick={()=>void act('join',{format:requestedFormat})} disabled={busy}>Play again</button></div>}
+          {promotion&&<div className="public-promotion"  role="group" aria-label="Choose promotion"><span>Promote to</span>{(['q','r','b','n'] as const).map(piece=><button key={piece} aria-label={'Promote to '+pieceNames[piece]} onClick={()=>choosePromotion(piece)}><Piece color={selectColor??game.color} type={piece}/></button>)}<button onClick={()=>setPromotion(null)}>Cancel</button></div>}
         </section>
-        <aside className="public-game-info"><div className="orbit-eyebrow">{formatName(game.format)} · CASUAL</div><h1 aria-live="polite">{game.result?resultText(game):!online?'Reconnecting…':!active?'Starting clocks…':game.turn===game.color?'Your move':'Opponent’s move'}</h1><p>{game.result?'Review the game or find another opponent when ready.':!online?'The board will sync when the server reconnects.':!active?'Waiting for both players to connect. The clock starts automatically.':game.premove?'Premove queued: '+game.premove.from+'–'+game.premove.to+'. It runs only if legal.':canPremove?'Tap your piece and destination to queue one premove.':'Server-verified moves. Tap a piece and a legal square to play.'}</p><div className="public-history"><h2>Move history</h2>{game.moves.length?<ol>{Array.from({length:Math.ceil(game.moves.length/2)},(_,i)=><li key={i}><span>{i+1}.</span>{game.result?<><button className={reviewPly===i*2+1?'review-move active':'review-move'} onClick={()=>setReviewPly(i*2+1)}>{game.moves[i*2]}{reviewData.grades[i*2+1]&&<span title={reviewData.grades[i*2+1].grade} className={'grade move-grade '+gradeClass(reviewData.grades[i*2+1].grade)}>{reviewData.grades[i*2+1].symbol}</span>}</button>{game.moves[i*2+1]?<button className={reviewPly===i*2+2?'review-move active':'review-move'} onClick={()=>setReviewPly(i*2+2)}>{game.moves[i*2+1]}{reviewData.grades[i*2+2]&&<span title={reviewData.grades[i*2+2].grade} className={'grade move-grade '+gradeClass(reviewData.grades[i*2+2].grade)}>{reviewData.grades[i*2+2].symbol}</span>}</button>:<span>—</span>}</>:<><span>{game.moves[i*2]}</span><span>{game.moves[i*2+1]||'—'}</span></>}</li>)}</ol>:<p>Make the first move.</p>}</div>
-          {game.result?(reviewPly!==null?<AnalysisPanel game={game} ply={reviewPly} onPly={setReviewPly} data={reviewData} onData={setReviewData}/>:<p className="public-note">Review the finished match with free Stockfish analysis.</p>):<p className="public-note">No camera, microphone, chat or ranking in this public beta. Guest sessions are temporary; IP addresses are used for rate limiting. Private video play is separate.</p>}
+        <aside className="public-game-info"><div className="orbit-eyebrow">{formatName(game.format)} · CASUAL</div><h1 aria-live="polite">{game.result?resultText(game):!online?'Reconnecting…':!active?'Starting clocks…':game.turn===game.color?'Your move':'Opponent’s move'}</h1><p>{game.result?'Review the game or find another opponent when ready.':!online?'The board will sync when the server reconnects.':!active?'Waiting for both players to connect. The clock starts automatically.':displayedPremove?'Premove '+(pendingPremove?'sending':'queued')+': '+displayedPremove.from+'–'+displayedPremove.to+'. It runs only if legal.':canPremove?'Click or drag your piece to queue one premove.':'Server-verified moves. Tap a piece and a legal square to play.'}</p><div className="public-history"><h2>Move history</h2>{game.moves.length?<ol>{Array.from({length:Math.ceil(game.moves.length/2)},(_,i)=><li key={i}><span>{i+1}.</span>{game.result?<><button className={reviewPly===i*2+1?'review-move active':'review-move'} onClick={()=>navigateReview(i*2+1)}>{game.moves[i*2]}{reviewData.grades[i*2+1]&&<span title={reviewData.grades[i*2+1].grade} className={'grade move-grade '+gradeClass(reviewData.grades[i*2+1].grade)}>{reviewData.grades[i*2+1].symbol}</span>}</button>{game.moves[i*2+1]?<button className={reviewPly===i*2+2?'review-move active':'review-move'} onClick={()=>navigateReview(i*2+2)}>{game.moves[i*2+1]}{reviewData.grades[i*2+2]&&<span title={reviewData.grades[i*2+2].grade} className={'grade move-grade '+gradeClass(reviewData.grades[i*2+2].grade)}>{reviewData.grades[i*2+2].symbol}</span>}</button>:<span>—</span>}</>:<><span>{game.moves[i*2]}</span><span>{game.moves[i*2+1]||'—'}</span></>}</li>)}</ol>:<p>Make the first move.</p>}</div>
+          {game.result?(reviewPly!==null?(exploring?<VariationPanel moves={game.moves} basePly={reviewPly} branch={branch} onEvaluation={setVariationEval} onEngineMove={uci=>addVariation(uci.slice(0,2) as ChessSquare,uci.slice(2,4) as ChessSquare,uci[4] as 'q'|'r'|'b'|'n'|undefined)} onUndo={()=>{setBranch(old=>old.slice(0,-1));setVariationEval(undefined);setSelected(null);setPromotion(null);setMarks([]);}} onClear={()=>{setBranch([]);setVariationEval(undefined);setSelected(null);setPromotion(null);setMarks([]);}} onExit={()=>navigateReview(reviewPly)}/>:<><button className="orbit-cta variation-start" onClick={()=>{setExploring(true);setBranch([]);setVariationEval(undefined);}}>Explore alternative moves</button><small className="review-shortcuts">Move either side to explore. Right-drag draws arrows; ↑ start · ↓ end · ← previous · → next.</small><AnalysisPanel game={game} ply={reviewPly} onPly={navigateReview} data={reviewData} onData={setReviewData}/></>):<p className="public-note">Review the finished match or download the PGN to save moves before leaving.</p>):<p className="public-note">No camera, microphone, chat or ranking in this public beta. Guest sessions are temporary; IP addresses are used for rate limiting. Private video play is separate.</p>}
         </aside>
       </div>}
     </div>

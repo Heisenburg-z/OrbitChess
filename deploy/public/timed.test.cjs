@@ -81,3 +81,22 @@ test('premove never bypasses flag fall or game result',()=>{
  l.premove(b,{action:'queue',from:'b8',to:'c6',revision:g.revision});g=l.move(a,{from:'g1',to:'f3',revision:g.revision}).game;
  assert.deepEqual(g.moves,['e4','e5','Nf3']);assert.deepEqual(g.result,{reason:'timeout',winner:'w'});assert.equal(l.status(b).game.premove,null);
 });
+test('premove sent on opponent turn still executes if opponent move wins the race',()=>{
+ const {l,a,b,advance}=fixture();const seen=timed(l,a,b,'blitz3');
+ const after=l.move(a,{from:'e2',to:'e4',revision:seen.revision}).game;advance(300);
+ const result=l.premove(b,{action:'queue',gameId:seen.id,ply:seen.moves.length,revision:seen.revision,from:'e7',to:'e5'}).game;
+ assert.deepEqual(result.moves,['e4','e5']);assert.equal(result.turn,'w');assert.equal(result.premove,null);assert.equal(result.clock.b,179600);
+ assert.equal(l.status(a).game.revision,after.revision+1);
+});
+test('premove can survive a draw-only revision but refuses stale plies, wrong games, and illegal late moves',()=>{
+ const {l,a,b}=fixture();const seen=timed(l,a,b,'rapid');
+ l.draw(a,{action:'offer'});
+ let g=l.premove(b,{action:'queue',gameId:seen.id,ply:0,revision:seen.revision,from:'e7',to:'e5'}).game;
+ assert.deepEqual(g.premove,{from:'e7',to:'e5'});
+ l.premove(b,{action:'cancel',gameId:seen.id});
+ g=l.move(a,{from:'e2',to:'e4',revision:g.revision}).game;
+ assert.throws(()=>l.premove(b,{action:'queue',gameId:'another',ply:0,from:'e7',to:'e5'}),/changed/);
+ assert.throws(()=>l.premove(b,{action:'queue',gameId:seen.id,ply:1,from:'e7',to:'e5'}),/changed/);
+ assert.throws(()=>l.premove(b,{action:'queue',gameId:seen.id,ply:0,from:'e7',to:'e4'}),/legal/);
+ assert.deepEqual(l.status(b).game.moves,['e4']);
+});
