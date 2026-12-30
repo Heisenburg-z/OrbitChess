@@ -13,6 +13,7 @@
     {"source":"/review","destination":"/index.html"},
     {"source":"/dashboard","destination":"/index.html"},
     {"source":"/players","destination":"/index.html"},
+    {"source":"/leaderboard","destination":"/index.html"},
     {"source":"/players/:handle","destination":"/index.html"}
   ],
   "headers":[

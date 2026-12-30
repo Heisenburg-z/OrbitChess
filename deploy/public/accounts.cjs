@@ -95,12 +95,14 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
  async function register(body){
    if(!sendVerificationMail)throw new LobbyError('Email delivery is not configured yet. Guest play is still available.',503);
    const {handle,password}=validCredentials(body,true),email=normalizeEmail(body.email);
+   const publicProfile=signupPublicProfile(body);
    const salt=randomBytes(16),proof=await hash(password,salt);
    const created=transaction(()=>{
      if(db.prepare('SELECT COUNT(*) AS n FROM accounts').get().n>=maxAccounts)throw new LobbyError('Account beta is full.',503);
      if(db.prepare('SELECT id FROM accounts WHERE handle=?').get(handle))throw new LobbyError('That username is unavailable.',409);
      const id=randomId();db.prepare('INSERT INTO accounts(id,handle,salt,password,created,email) VALUES(?,?,?,?,?,?)').run(id,handle,salt,proof,now(),email);
      const ins=db.prepare('INSERT INTO ratings(account_id,category) VALUES(?,?)');for(const g of groups)ins.run(id,g);
+     initializeSignupPrivacy(id,publicProfile);
      return {id,...issue(id,'verify')};
    });
    let delivery='sent';
@@ -163,7 +165,17 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
  }
  function logout(token){if(tokenPattern.test(token))db.prepare('DELETE FROM tokens WHERE token_hash=?').run(digest(token));}
  function getUser(id){return db.prepare('SELECT id,handle,created,verified_at FROM accounts WHERE id=?').get(id);}
- const authSecurity=require('./account-security.cjs').accountSecurity({db,now,hash,transaction,issue,profile,normalizeEmail,validateCredentials:validCredentials,maxAccounts,sendResetMail,google,onRevoke:id=>social?.forget(id)});
+ // The new registration UI explicitly discloses its checked-by-default option.
+ // Omitted values from legacy clients remain private; no account is exposed
+ // before email verification and existing accounts are never backfilled.
+ function signupPublicProfile(body){
+   if(body.publicProfile!==undefined&&typeof body.publicProfile!=='boolean')throw new LobbyError('Choose valid profile visibility.');
+   return body.publicProfile===true;
+ }
+ function initializeSignupPrivacy(id,publicProfile){
+   social.setPrivacy(id,{profile:publicProfile,history:false,presence:false});
+ }
+ const authSecurity=require('./account-security.cjs').accountSecurity({db,now,hash,transaction,issue,profile,normalizeEmail,validateCredentials:validCredentials,signupPublicProfile,initializeSignupPrivacy,maxAccounts,sendResetMail,google,onRevoke:id=>social?.forget(id)});
  function profile(id){
    const account=getUser(id);if(!account||account.verified_at===null)throw new LobbyError('Verify your email to access this account.',401);
    const rows=db.prepare('SELECT category,elo,played,wins,losses,draws FROM ratings WHERE account_id=?').all(id);

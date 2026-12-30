@@ -20,6 +20,7 @@ OrbitChess is a chess-first browser experience, built as an open-source DevOrbit
 | Ranked match | Verified account, separate queue, timers, four provisional Elo categories, saved games, text chat and moderation controls. |
 | Practice bots | Five Stockfish skill levels; the human plays a browser-local engine. No ranking. |
 | Puzzles | Daily UTC challenge, local tactical training and browser-only progress. See [PUZZLES.md](PUZZLES.md). |
+| Leaderboards | Public opt-in time-control rankings; rated accounts only earn rank, unplayed accounts show as unranked. |
 | Review | Review finished games, move grades, evaluation bar/graph, replay, local variations and PGN export. |
 | Private social chess | Trusted two-device test of chess with optional cameras/microphones. Private Tailscale access only. |
 | Public social chess | Future feature; not enabled on the public lobby. |
@@ -170,7 +171,7 @@ from urllib.parse import urlsplit
 class SPA(SimpleHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path in ('/play','/account','/review','/bots','/puzzles','/players','/dashboard') or path.startswith(('/room/','/players/')):
+        if path in ('/play','/account','/review','/bots','/puzzles','/players','/dashboard','/leaderboard') or path.startswith(('/room/','/players/')):
             self.path = '/index.html'
         return super().do_GET()
 ThreadingHTTPServer(('127.0.0.1', 4300), SPA).serve_forever()
@@ -304,7 +305,7 @@ The next release extends the baseline. The following describes the feature imple
 | Google linking | Existing owner signs in first and explicitly links Google, then can use either method. | Verify both ownership paths; never silently merge accounts, duplicate ratings, or overwrite game records. No provider secrets in bundle or URL. |
 | Player dashboard | Rating progression, recent games, win/loss/draw and per-format stats. | Use durable stored game results/rating deltas, not invented or client-computed rating history. |
 | Friends | Pending outgoing/incoming request, accept/remove, privacy-aware online indicator, challenge to a timed match. | Authorization per relationship, blocks enforced, bounded invitations and no duplicated seats if queue and challenge race; no unsolicited global DM. |
-| Public directory | Search handles, open public profiles, show only opted-in data. | Verified pseudonymous accounts only; private-by-default, minimum returned fields, pagination and exact visibility checks on both profile and history queries. |
+| Public directory | Search handles, open public profiles, show only opted-in data. | Verified pseudonymous accounts only; disclosed public-profile default for new signups (opt-out), older accounts unchanged, minimum returned fields, pagination and exact visibility checks on both profile and history queries. |
 | Shared replay | Open permitted completed games in existing review UI. Navigate saved moves and analyze alternatives. | Both participants' profile and history opt-ins respected; no active analysis, email, internal ID, token, moderation evidence or bypass via an unguessable link. |
 
 ### Upgrade API and storage reference
@@ -316,7 +317,7 @@ The next release extends the baseline. The following describes the feature imple
 | `players/search`, `players/profile`, `players/game` | Optional verified bearer; only authorized public-safe directory/profile/completed-game details. Block relationships enforced for authenticated viewers. |
 | `social/dashboard`, `social/privacy`, `social/friend`, `social/challenge` | Verified bearer; personal data/statistics, visibility toggles, consent-based relationship changes and direct match invites. |
 
-The social upgrade adds `player_privacy` (default false for profile/history/presence) and `player_friends` (canonical pair with sender and accepted timestamp). Online presence reflects recent authenticated activity, lasts about 45 seconds and doesn't expose exact last-seen timestamps. Challenges are bounded in-memory invitations valid for two minutes; recipient acceptance starts a direct timed **unrated** match, so friendly challenges cannot farm competitive Elo. Own game archive access remains independent from public-history permissions. Blocking restricts signed-in interaction and discovery; anonymous visitors can still access opted-in public content, so disable public sharing if you want to hide it.
+The social upgrade adds `player_privacy` (storage defaults false; current signup form explicitly sends the checked public-profile preference, history and presence remain false) and `player_friends` (canonical pair with sender and accepted timestamp). Online presence reflects recent authenticated activity, lasts about 45 seconds and doesn't expose exact last-seen timestamps. Challenges are bounded in-memory invitations valid for two minutes; recipient acceptance starts a direct timed **unrated** match, so friendly challenges cannot farm competitive Elo. Own game archive access remains independent from public-history permissions. Blocking restricts signed-in interaction and discovery; anonymous visitors can still access opted-in public content, so disable public sharing if you want to hide it.
 
 Frontend entry points: `/dashboard`, `/players`, `/players/:handle`, public review at `/review?public=1&id=<game-id>`, and challenge game `/play?mode=ranked&challenge=1` (attach to accepted friend match; no automatic competitive queue). Keep routes and rewrites synchronized and don't allow an unaccepted link to create a match.
 

@@ -70,9 +70,9 @@ test('evicting an old retained result never clears a participant’s newer seat'
  assert.equal(l.status(a).game.id,second.id);assert.equal(l.status(c).game.id,second.id);
 });
 const codes=new Map();
-async function verified(s,handle){
+async function verified(s,handle,publicProfile){
  const email=handle+'@example.invalid';
- const pending=await s.register({handle,email,password:'local-only-reliability-passphrase'});
+ const pending=await s.register({handle,email,password:'local-only-reliability-passphrase',...(publicProfile===undefined?{}:{publicProfile})});
  const player=s.verify(s.authenticatePending(pending.pendingToken),{code:codes.get(email)});
  return {...player,id:s.authenticate(player.token)};
 }
@@ -134,4 +134,47 @@ test('HTTP API rejects identifier-less and mismatched commands; correct commands
   assert.equal((await req('move',a,{from:'e2',to:'e4',revision:active.revision})).status,409);
   assert.equal((await req('move',a,{gameId:g.id,from:'e2',to:'e4',revision:active.revision})).status,200);
  }finally{await new Promise(r=>server.close(r));}
+});
+test('reclaimed rooms preserve leaderboard isolation, saved rated results and disclosed profile privacy',async()=>{
+ const s=store();try{
+  const a=await verified(s,'alice',true),b=await verified(s,'bob',true),c=await verified(s,'carol',false);
+  const {l,newToken}=setup({accounts:s,maxRooms:1,maxRetainedRooms:2});
+  for(const p of [a,b,c])l.attachAccount(p.token,p.id);
+  assert.equal(s.social.dashboard(a.id).privacy.profile,true);
+  assert.equal(s.social.dashboard(a.id).privacy.history,false);
+  assert.equal(s.social.dashboard(a.id).privacy.presence,false);
+  assert.equal(s.social.dashboard(c.id).privacy.profile,false);
+  let g=ready(l,a.token,b.token,pair(l,a.token,b.token,'blitz3').id);
+  const ratedId=g.id;
+  g=l.move(a.token,{gameId:ratedId,revision:g.revision,from:'e2',to:'e4'}).game;
+  g=l.move(b.token,{gameId:ratedId,revision:g.revision,from:'e7',to:'e5'}).game;
+  assert.equal(l.resign(b.token,{gameId:ratedId}).game.saved,true);
+  assert.equal(l.resign(b.token,{gameId:ratedId}).game.saved,true);
+  const standings=()=>s.social.leaderboard(null,{category:'blitz'}).entries.map(p=>[p.handle,p.rank,p.elo,p.played]);
+  const before=[['alice',1,1216,1],['bob',2,1184,1]];
+  assert.deepEqual(standings(),before);
+  assert.equal(s.social.leaderboard(null,{category:'rapid'}).rankedCount,0);
+  assert.equal(s.game(a.id,ratedId).status,'rated');
+  assert.throws(()=>s.social.publicGame(null,{id:ratedId}),/not found/);
+  // The guest pair starts immediately despite the retained ranked result.
+  const guestA=newToken(),guestB=newToken();
+  const guest=ready(l,guestA,guestB,pair(l,guestA,guestB,'blitz3').id);
+  l.resign(guestB,{gameId:guest.id});
+  assert.deepEqual(standings(),before);
+  s.social.setPrivacy(c.id,{profile:true,history:false,presence:false});
+  s.social.friend(a.id,{action:'request',handle:'carol'});s.social.friend(c.id,{action:'accept',handle:'alice'});
+  const challenge=s.social.challenge(a.id,{action:'send',handle:'carol',format:'blitz3'}).challenges[0];
+  const friendly=s.social.challenge(c.id,{action:'accept',id:challenge.id},(from,to,format)=>l.friendGame(from,to,format));
+  g=ready(l,a.token,c.token,friendly.gameId);
+  g=l.move(a.token,{gameId:g.id,revision:g.revision,from:'e2',to:'e4'}).game;
+  g=l.move(c.token,{gameId:g.id,revision:g.revision,from:'e7',to:'e5'}).game;
+  l.resign(c.token,{gameId:g.id});
+  assert.equal(s.game(a.id,friendly.gameId).friendly,true);
+  assert.deepEqual(standings().filter(row=>row[3]>0),before);
+  assert.equal(s.profile(c.id).ratings.find(r=>r.category==='blitz').played,0);
+  s.social.setPrivacy(b.id,{profile:false,history:false,presence:false});
+  assert.equal(standings().some(row=>row[0]==='bob'),false);
+  assert.equal(s.social.leaderboard(b.id,{category:'blitz'}).my.publicProfile,false);
+  assert.equal(s.game(b.id,ratedId).status,'rated');
+ }finally{s.close();}
 });

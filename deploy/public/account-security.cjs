@@ -8,7 +8,7 @@ const digest=s=>createHash('sha256').update(s).digest('hex');
 const challenge=s=>createHash('sha256').update(s).digest('base64url');
 const generic={message:'If this email is registered and verified, we will send a password reset code.'};
 const invalidReset=()=>new LobbyError('Invalid or expired reset code. Request a new one.',400);
-function accountSecurity({db,now,hash,transaction,issue,profile,normalizeEmail,validateCredentials,maxAccounts,sendResetMail,google,onRevoke=()=>{}}){
+function accountSecurity({db,now,hash,transaction,issue,profile,normalizeEmail,validateCredentials,signupPublicProfile,initializeSignupPrivacy,maxAccounts,sendResetMail,google,onRevoke=()=>{}}){
  db.exec(`CREATE TABLE IF NOT EXISTS password_resets(account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, token_hash TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS reset_requests(recipient_hash TEXT NOT NULL, sent INTEGER NOT NULL);
  CREATE INDEX IF NOT EXISTS reset_requests_time ON reset_requests(sent);
@@ -67,7 +67,7 @@ function accountSecurity({db,now,hash,transaction,issue,profile,normalizeEmail,v
   if(states.size>=256)throw new LobbyError('Google sign-in is busy. Try again later.',503);
   const intent=body.intent;
   if(!['login','register','link'].includes(intent))throw new LobbyError('Invalid Google sign-in request.');
-  let handle=null,linkHash=null;
+  let handle=null,linkHash=null,publicProfile=false;
   if(intent==='link'){
    if(!accountId||!sessionToken)throw new LobbyError('Sign in with your OrbitChess password first.',401);
    const row=db.prepare('SELECT salt,password FROM accounts WHERE id=? AND verified_at IS NOT NULL').get(accountId);
@@ -80,10 +80,11 @@ function accountSecurity({db,now,hash,transaction,issue,profile,normalizeEmail,v
   }else if(intent==='register'){
    handle=typeof body.handle==='string'?body.handle.trim():'';
    validateCredentials({handle,password:'unused-google-random-password'},true);
+   publicProfile=signupPublicProfile(body);
   }
   if(states.size>=256)throw new LobbyError('Google sign-in is busy. Try again later.',503);
   const state=randomToken(),nonce=randomToken(),verifier=randomToken(),binding=randomToken();
-  states.set(state,{intent,handle,accountId,sessionHash:sessionToken?digest(sessionToken):null,linkHash,nonce,verifier,bindingHash:digest(binding),expires:now()+5*MIN});
+  states.set(state,{intent,handle,publicProfile,accountId,sessionHash:sessionToken?digest(sessionToken):null,linkHash,nonce,verifier,bindingHash:digest(binding),expires:now()+5*MIN});
   return {url:google.authorise({state,nonce,challenge:challenge(verifier)}),state,binding};
  }
  async function finishGoogle(body,accountId,sessionToken){
@@ -126,6 +127,7 @@ function accountSecurity({db,now,hash,transaction,issue,profile,normalizeEmail,v
    db.prepare('INSERT INTO accounts(id,handle,salt,password,created,email,verified_at) VALUES(?,?,?,?,?,?,?)').run(id,s.handle,salt,password,now(),email,now());
    for(const group of ['bullet','blitz','rapid','classical'])db.prepare('INSERT INTO ratings(account_id,category) VALUES(?,?)').run(id,group);
    db.prepare('INSERT INTO account_google VALUES(?,?,?)').run(id,identity.subject,now());
+   initializeSignupPrivacy(id,s.publicProfile);
    return {...issue(id),profile:profile(id)};
   });
  }

@@ -20,6 +20,7 @@ import { PublicGame } from './public/PublicGame';
 import { HomeLobby } from './public/HomeLobby';
 import { PuzzlesPage } from './public/PuzzlesPage';
 import { PlayerDirectory } from './public/PlayerDirectory';
+import { LeaderboardPage } from './public/LeaderboardPage';
 import { PlayerDashboardExtras } from './public/PlayerDashboardExtras';
 import { checkPublicHealth, publicApi, parseFormat, type TimeFormat } from './public/publicClient';
 
@@ -75,6 +76,7 @@ function App() {
   if(path==='/puzzles')return <PuzzlesPage/>;
   if(path==='/account')return <AccountPage/>;
   if(path==='/dashboard')return <PlayerDashboardExtras/>;
+  if(path==='/leaderboard')return <LeaderboardPage/>;
   if(path==='/players')return <PlayerDirectory key="directory"/>;
   const player=path.match(/^\/players\/([a-zA-Z0-9_]{3,24})$/);
   if(player)return <PlayerDirectory key={player[1].toLowerCase()} handle={player[1]}/>;

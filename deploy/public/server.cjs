@@ -4,7 +4,7 @@ const net=require('node:net');
 const {createLobby,LobbyError,tokenPattern,keyOf,FORMATS}=require('./lobby.cjs');
 const prodOrigin='https://chess.devorbit.co.za';
 const prodHost='chess-api.devorbit.co.za';
-const routes=new Set(['/v1/health','/v1/session','/v1/status','/v1/join','/v1/cancel','/v1/move','/v1/resign','/v1/ready','/v1/draw','/v1/premove','/v1/account/register','/v1/account/login','/v1/account/logout','/v1/account/profile','/v1/account/history','/v1/account/game','/v1/account/verify','/v1/account/resend','/v1/chat','/v1/account/unblock','/v1/account/reset-request','/v1/account/reset-password','/v1/account/google-start','/v1/account/google-finish','/v1/players/search','/v1/players/profile','/v1/players/game','/v1/social/dashboard','/v1/social/privacy','/v1/social/friend','/v1/social/challenge']);
+const routes=new Set(['/v1/health','/v1/session','/v1/status','/v1/join','/v1/cancel','/v1/move','/v1/resign','/v1/ready','/v1/draw','/v1/premove','/v1/account/register','/v1/account/login','/v1/account/logout','/v1/account/profile','/v1/account/history','/v1/account/game','/v1/account/verify','/v1/account/resend','/v1/chat','/v1/account/unblock','/v1/account/reset-request','/v1/account/reset-password','/v1/account/google-start','/v1/account/google-finish','/v1/players/search','/v1/players/leaderboard','/v1/players/profile','/v1/players/game','/v1/social/dashboard','/v1/social/privacy','/v1/social/friend','/v1/social/challenge']);
 function limiter(windowMs,limit,maxKeys=2048,now=Date.now){
   const map=new Map();
   return key=>{
@@ -62,7 +62,7 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
     if(!allow&&!localHealth){json(res,403,{error:'This website is not allowed.'});return;}
     if(!(req.method==='OPTIONS'?preflightRate:ipRate)(ip)){json(res,429,{error:'Too many requests. Try again shortly.'},allow);return;}
     if(req.method==='OPTIONS'){res.writeHead(204,cors);res.end();return;}
-    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true,gameIdRequired:true,accounts:!!accounts,ranked:!!accounts,social:false,rankedChat:!!accounts?.safety,playerDirectory:!!accounts?.social,playerFriends:!!accounts?.social,emailVerification:true,mailConfigured:!!accounts?.mailConfigured,passwordRecovery:!!accounts?.authSecurity?.passwordRecovery,emailLogin:!!accounts,googleSignIn:!!accounts?.authSecurity?.googleConfigured},allow);return;}
+    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true,gameIdRequired:true,accounts:!!accounts,ranked:!!accounts,social:false,rankedChat:!!accounts?.safety,playerDirectory:!!accounts?.social,leaderboards:!!accounts?.social,playerFriends:!!accounts?.social,emailVerification:true,mailConfigured:!!accounts?.mailConfigured,passwordRecovery:!!accounts?.authSecurity?.passwordRecovery,emailLogin:!!accounts,signupPublicProfiles:!!accounts,googleSignIn:!!accounts?.authSecurity?.googleConfigured},allow);return;}
     if(req.method!=='POST'){json(res,405,{error:'Method not allowed.'},allow);return;}
     try{
       if(route==='/v1/health')throw new LobbyError('Method not allowed.',405);
@@ -81,6 +81,7 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
         if(accountId)social.touch(accountId);
         let value;
         if(route==='/v1/players/search')value=social.search(accountId,body);
+        else if(route==='/v1/players/leaderboard')value=social.leaderboard(accountId,body);
         else if(route==='/v1/players/profile')value=social.viewProfile(accountId,body);
         else if(route==='/v1/players/game')value=social.publicGame(accountId,body);
         else if(route==='/v1/social/dashboard')value={...social.dashboard(accountId),friendlyGame:lobby.getFriendGame(accountId)};

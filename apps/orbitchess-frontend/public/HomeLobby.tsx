@@ -19,6 +19,7 @@ export function HomeLobby({format,onFormat,publicAvailable,publicReady,privateOp
        <Link href="/puzzles" className="lobby-nav"><span aria-hidden="true">✦</span>Puzzles</Link>
        <a href="#private-testing" className="lobby-nav" onClick={()=>onPrivateToggle(true)}><span aria-hidden="true">⚙</span>Private testing</a>
        <span className="lobby-nav-label">COMMUNITY</span>
+       <Link href="/leaderboard" className="lobby-nav"><span aria-hidden="true">♜</span>Leaderboard</Link>
        <Link href="/players" className="lobby-nav"><span aria-hidden="true">♙</span>Players</Link>
        <Link href="/dashboard" className="lobby-nav"><span aria-hidden="true">▤</span>Player dashboard</Link>
        <a className="lobby-nav" href="https://github.com/Heisenburg-z/OrbitChess"><span aria-hidden="true">⌘</span>GitHub</a>

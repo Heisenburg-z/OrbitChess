@@ -56,6 +56,32 @@ function openSocial(db,{now=Date.now,safety,profile,history,game}){
       ORDER BY a.handle COLLATE NOCASE LIMIT 21 OFFSET ?`).all(query,me,me,offset);
     return {players:rows.slice(0,20).map(r=>playerSummary(me,r)),nextOffset:rows.length>20?offset+20:null};
   }
+  function leaderboard(me,{category='rapid',offset=0}={}){
+    page(offset);
+    if(!categories.includes(category))throw new LobbyError('Choose a rating category.');
+    // A public profile already authorizes publication of its username and
+    // ratings. Never include verified-but-private or pending accounts.
+    // Rank over eligible public players first, then hide blocked users for
+    // signed-in viewers. Ties share a competition rank; unplayed are unranked.
+    const eligibility=`FROM ratings r JOIN accounts a ON a.id=r.account_id
+      JOIN player_privacy p ON p.account_id=a.id WHERE r.category=? AND a.verified_at IS NOT NULL AND p.profile=1`;
+    const visible=`NOT EXISTS(SELECT 1 FROM player_blocks b WHERE
+      (b.blocker=? AND b.blocked=id) OR (b.blocked=? AND b.blocker=id))`;
+    const ranked=`WITH ranked AS (SELECT a.id,a.handle,r.elo,r.played,r.wins,r.losses,r.draws,
+      CASE WHEN r.played>0 THEN RANK() OVER (ORDER BY (r.played>0) DESC,r.elo DESC) ELSE NULL END AS rank
+      ${eligibility})`;
+    const rows=db.prepare(ranked+` SELECT * FROM ranked WHERE ${visible}
+      ORDER BY rank IS NULL,rank,handle COLLATE NOCASE LIMIT 21 OFFSET ?`).all(category,me,me,offset);
+    const counts=db.prepare(ranked+` SELECT COUNT(*) AS total,COUNT(rank) AS rankedCount FROM ranked WHERE ${visible}`).get(category,me,me);
+    const mine=me?db.prepare('SELECT elo,played FROM ratings WHERE account_id=? AND category=?').get(me,category):null;
+    let my=null;
+    if(mine){
+      const publicProfile=privacy(me).profile;
+      const rank=publicProfile&&mine.played>0?db.prepare('SELECT COUNT(*)+1 AS rank '+eligibility+' AND r.played>0 AND r.elo>?').get(category,mine.elo).rank:null;
+      my={elo:mine.elo,played:mine.played,rank,publicProfile};
+    }
+    return {category,entries:rows.slice(0,20).map(r=>({handle:r.handle,elo:r.elo,played:r.played,wins:r.wins,losses:r.losses,draws:r.draws,rank:r.rank,self:r.id===me})),...counts,my,nextOffset:rows.length>20?offset+20:null};
+  }
   const gameSelect=`SELECT g.id,g.format,g.started,g.ended,g.reason,g.winner,g.moves,g.fen,g.friendly,g.white_id,g.black_id,w.handle AS white,b.handle AS black
     FROM games g JOIN accounts w ON w.id=g.white_id JOIN accounts b ON b.id=g.black_id
     JOIN player_privacy wp ON wp.account_id=w.id JOIN player_privacy bp ON bp.account_id=b.id
@@ -152,6 +178,6 @@ function openSocial(db,{now=Date.now,safety,profile,history,game}){
     return !!db.prepare(`SELECT 1 FROM tokens t JOIN accounts a ON a.id=t.account_id
       WHERE t.account_id=? AND t.token_hash=? AND t.expires>? AND t.scope='player' AND a.verified_at IS NOT NULL`).get(id,key,now());
   }
-  return {sessionLive,touch,forget,setPrivacy,search,viewProfile,publicGame,dashboard,friend,challenge,removeConnections};
+  return {sessionLive,touch,forget,setPrivacy,search,leaderboard,viewProfile,publicGame,dashboard,friend,challenge,removeConnections};
 }
 module.exports={openSocial};
