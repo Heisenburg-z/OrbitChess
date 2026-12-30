@@ -108,13 +108,27 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
    return pendingReply(created.id,created.token,delivery);
  }
  async function login(body){
-   const {handle,password}=validCredentials(body,false),row=db.prepare('SELECT id,salt,password,verified_at FROM accounts WHERE handle=?').get(handle);
+   // Keep the existing handle request field for older clients. For sign-in
+   // only, it may contain a verified email instead of a public username.
+   const identifier=typeof body.handle==='string'?body.handle.trim():'',password=body.password;
+   const invalid=()=>new LobbyError('Invalid username, email or password.',401);
+   if(typeof password!=='string'||!password.length||Buffer.byteLength(password,'utf8')>256||identifier.length>254)throw invalid();
+   let row;
+   if(handlePattern.test(identifier)){
+     row=db.prepare('SELECT id,salt,password,verified_at FROM accounts WHERE handle=?').get(identifier);
+   }else if(identifier.includes('@')){
+     let email;
+     try{email=normalizeEmail(identifier);}catch{throw invalid();}
+     // Pending accounts can share unverified addresses. Never resolve them
+     // by email; the partial unique index guarantees one verified owner.
+     row=db.prepare('SELECT id,salt,password,verified_at FROM accounts WHERE email=? AND verified_at IS NOT NULL').get(email);
+   }else throw invalid();
    const proof=await hash(password,row?Buffer.from(row.salt):dummySalt);
-   if(!row||!timingSafeEqual(Buffer.from(row.password),proof))throw new LobbyError('Invalid username or password.',401);
+   if(!row||!timingSafeEqual(Buffer.from(row.password),proof))throw invalid();
    return transaction(()=>{
      // Password may have been reset while the asynchronous hash was running.
      const current=db.prepare('SELECT verified_at,password FROM accounts WHERE id=?').get(row.id);
-     if(!current||!timingSafeEqual(Buffer.from(current.password),proof))throw new LobbyError('Invalid username or password.',401);
+     if(!current||!timingSafeEqual(Buffer.from(current.password),proof))throw invalid();
      return current.verified_at===null?pendingReply(row.id,issue(row.id,'verify').token):({...issue(row.id),profile:profile(row.id)});
    });
  }
