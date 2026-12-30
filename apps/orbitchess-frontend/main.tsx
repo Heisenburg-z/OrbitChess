@@ -79,7 +79,7 @@ function App() {
   if(path==='/leaderboard')return <LeaderboardPage/>;
   if(path==='/players')return <PlayerDirectory key="directory"/>;
   const player=path.match(/^\/players\/([a-zA-Z0-9_]{3,24})$/);
-  if(player)return <PlayerDirectory key={player[1].toLowerCase()} handle={player[1]}/>;
+  if(player)return <PlayerDirectory key={player[1].toLowerCase()} handle={player[1]} against={params.get('vs')??undefined}/>;
   if(path==='/bots'){const practice=params.get('position')==='review'?readPractice():null;return <BotGame key={practice?'position':'standard'} initialMoves={practice?.moves} back={practice?.back}/>;}
   if(path==='/review'){const publicArchive=params.get('public')==='1';return <PublicGame key={'archive:'+publicArchive+':'+params.get('id')} mode="ranked" archiveId={params.get('id')??'invalid'} publicArchive={publicArchive}/>;}
   if(path==='/play'){const mode=params.get('mode')==='ranked'?'ranked':'guest';const attachChallenge=mode==='ranked'&&params.get('challenge')==='1';return <PublicGame key={'play:'+mode+':'+attachChallenge} mode={mode} requestedFormat={parseFormat(params.get('format'))} attachChallenge={attachChallenge}/>;}
