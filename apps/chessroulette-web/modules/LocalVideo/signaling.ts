@@ -8,7 +8,7 @@ export type Signal =
 export type SignalMessage = { seq: number; signal: Signal };
 export type SignalStatus =
   | { status: 'waiting' }
-  | { status: 'ready'; callId: string; role: 'offerer' | 'answerer'; messages: SignalMessage[] }
+  | { status: 'ready'; callId: string; role: 'offerer' | 'answerer'; messages: SignalMessage[]; rtcConfig?: RTCConfiguration }
   | { status: 'closed' | 'busy' | 'full' | 'invalid' }
   | { status: 'ok' };
 

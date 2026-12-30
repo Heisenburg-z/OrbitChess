@@ -65,7 +65,7 @@ expires after 15 seconds; the other player must explicitly join a new call.
 The signaling endpoint verifies the two current chess participants, requires
 private-test origin and independently opted-in tickets, and keeps bounded
 transient signaling messages in memory. It never records or stores video/audio.
-Direct WebRTC media uses no third-party STUN/TURN server. This is a trusted
+Direct WebRTC media uses no third-party STUN/TURN server. An optional self-hosted private relay is described below. This is a trusted
 local-network experiment, not authenticated public video chat. No public
 deployment or stranger video is enabled. Account endpoints are still blocked.
 
@@ -115,8 +115,8 @@ tunnels, public port forwarding, or change the existing DevOrbit service.
    keep both browsers open. The camera is not required to play chess.
 5. Confirm the URL is unreachable when Tailscale is disconnected on the phone.
    Turn it back on to finish testing. If direct media cannot connect, continue
-   to play chess with video off. This test has no TURN relay, so connections
-   between different networks or restrictive Wi-Fi are not guaranteed.
+   to play chess with video off or enable the private relay below. The direct
+   mode cannot guarantee connections across networks or restrictive Wi-Fi.
 
 The [Serve documentation](https://tailscale.com/docs/reference/tailscale-cli/serve)
 explains TLS and the private endpoint. When you finish, remove only this
@@ -126,11 +126,67 @@ OrbitChess Serve port (do not reset unrelated services):
 sudo tailscale serve --bg --https=8443 off
 ```
 
+### Fix video that stays "Connecting" and then stops: private TURN relay
+
+If preview works but the opponent never receives video, the devices cannot
+establish a direct WebRTC media path even though the chess socket works.
+For the two-device private Tailscale test, use the optional self-hosted coturn
+relay. The encrypted media travels through the Ubuntu machine instead of a
+third-party public relay. Both browsers use relay-only media; there is no
+public endpoint, recording or paid service.
+
+From the OrbitChess repository root, while Tailscale is connected:
+
+```bash
+bash deploy/local/configure-relay.sh
+docker compose --env-file deploy/local/.env -f deploy/local/compose.yml -f deploy/local/compose.relay.yml up --build -d
+docker compose --env-file deploy/local/.env -f deploy/local/compose.yml -f deploy/local/compose.relay.yml ps
+```
+
+The relay script discovers the exact Ubuntu Tailscale IPv4 address, generates
+a private secret on first use, and retains the existing auth and phone
+settings. Do not share `.env` or `docker compose config` (they include secrets).
+This optional Compose overlay publishes only TCP 3478 on that Tailscale
+address, not the public interface. The dedicated relay container has an
+isolated bridge network; both UDP media allocations stay inside it. No
+host networking or public relay-port range is used. The only allowed peer IP
+is the relay container itself; credentials are time-limited and granted only
+after both matched guests explicitly join video. Keep access limited to
+trusted devices. If the bridge subnet conflicts with an existing Docker
+network, stop and choose an unused dedicated subnet and matching relay IP,
+rather than deleting another project's network.
+
+Keep the same Tailscale Serve HTTPS URL. Refresh it on both devices, create
+a new match, then select Join without camera or mic on the PC and Preview
+camera followed by Join video call on the phone. If the browser asks for
+local-network access for this trusted private test, allow it. Tap the
+opponent video play control if autoplay is blocked. Chess remains usable if
+media fails. Check the TURN service without displaying your secret:
+
+```bash
+docker compose --env-file deploy/local/.env -f deploy/local/compose.yml -f deploy/local/compose.relay.yml logs --tail=60 turn
+```
+
+To go back to direct-only video, stop the relay service and start the base
+Compose web service (without the overlay). This leaves your database intact:
+
+```bash
+docker compose --env-file deploy/local/.env -f deploy/local/compose.yml -f deploy/local/compose.relay.yml stop turn
+docker compose --env-file deploy/local/.env -f deploy/local/compose.yml up -d web
+```
+
+The official [coturn server](https://github.com/coturn/coturn) supports
+short-lived REST credentials and restricted peer IPs. This configuration
+is designed exclusively for two trusted test devices on your own tailnet, not
+for public stranger calls.
+
 ### Local verification
 
 ```bash
-node --test scripts/local-video.test.cjs scripts/matchmaking.test.cjs
+node --test scripts/private-turn.test.cjs scripts/local-video.test.cjs scripts/matchmaking.test.cjs scripts/mobile-layout.test.cjs scripts/movex-sync.test.cjs
 ```
+
+The Docker build applies a narrow compatibility guard to the locked MIT-licensed Movex 0.1.6 sync implementation so repeat reconciliation does not throw an already-settled promise error. For native (non-Docker) development, run `node scripts/patch-movex.cjs` before these tests. Recheck the guard when upgrading Movex.
 
 These cover consent, cross-room isolation, ticket/offer validation, message
 acknowledgment, leave, timeout and the exact private-origin allowlist.

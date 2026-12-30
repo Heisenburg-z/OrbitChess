@@ -1,0 +1,54 @@
+# Optional private phone-test TURN service. Start only on your own trusted
+# Tailscale network. Both browsers are forced to relay through this same
+# isolated container; no media relay ports are published on the host.
+services:
+  web:
+    environment:
+      ORBITCHESS_PRIVATE_TURN: "true"
+      ORBITCHESS_TURN_IP: ${ORBITCHESS_TURN_IP:?Run bash deploy/local/configure-relay.sh}
+      ORBITCHESS_TURN_SECRET: ${ORBITCHESS_TURN_SECRET:?Run bash deploy/local/configure-relay.sh}
+  turn:
+    image: coturn/coturn:4.19.2-r0
+    init: true
+    # No host networking, no public/localhost listener. TCP listener is
+    # published on the Ubuntu device's Tailscale IP only. The two relayed
+    # UDP allocations exchange encrypted media inside this container.
+    command:
+      - "-n"
+      - "--listening-ip=172.31.249.2"
+      - "--relay-ip=172.31.249.2"
+      - "--listening-port=3478"
+      - "--min-port=49160"
+      - "--max-port=49179"
+      - "--realm=orbitchess-private"
+      - "--use-auth-secret"
+      - "--static-auth-secret=${ORBITCHESS_TURN_SECRET:?Run bash deploy/local/configure-relay.sh}"
+      - "--fingerprint"
+      - "--no-udp"
+      - "--no-tcp-relay"
+      - "--no-tls"
+      - "--no-stun"
+      - "--no-multicast-peers"
+      - "--denied-peer-ip=0.0.0.0-255.255.255.255"
+      - "--allowed-peer-ip=172.31.249.2"
+      - "--total-quota=8"
+      - "--user-quota=4"
+      - "--relay-threads=1"
+      - "--userdb=/tmp/orbitchess-turn.db"
+      - "--pidfile=/tmp/orbitchess-turn.pid"
+      - "--log-file=stdout"
+    ports:
+      - "${ORBITCHESS_TURN_IP:?Run bash deploy/local/configure-relay.sh}:3478:3478/tcp"
+    networks:
+      turn-only:
+        ipv4_address: 172.31.249.2
+    tmpfs:
+      - /var/lib/coturn:mode=1777
+    restart: "no"
+
+networks:
+  turn-only:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.31.249.0/28
