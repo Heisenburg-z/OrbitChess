@@ -1,107 +1,57 @@
-# Contributing
+# Contributing to OrbitChess
 
-First off, thank you for considering contributing to Chessroulette. It's people like you that make a difference in open source. By contributing to Chessroulette, you agree to abide by the [Code of Conduct](https://github.com/movesthatmatter/chessroulette/blob/main/CODE_OF_CONDUCT.md).
+Thanks for helping us build and improve OrbitChess, an independent DevOrbit Build fork of [Chessroulette](https://github.com/movesthatmatter/chessroulette). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md) and preserve the upstream [MIT license](LICENSE) and separate Stockfish notices.
 
-Following these guidelines helps to communicate that you respect the time of the developers managing and developing this open source project. In return, they should reciprocate that respect in addressing your issue, assessing changes, and helping you finalize your pull requests.
+**Start with the [Developer Handbook](docs/CONTRIBUTOR_HANDBOOK.md)** for architecture, exact local setup, API/data flows, testing, deployment boundaries and first assignments. Contributions are voluntary open-source work, separate from hiring and paid DevOrbit client assignments.
 
-## What can I contribute
+## Pick your task
 
-Chessroulette is an open-source project and we love to receive contributions from our community — you!
+Browse [OrbitChess issues](https://github.com/Heisenburg-z/OrbitChess/issues). For a substantial change, first open an issue or comment on an existing one explaining what you intend to fix and how you'll test it. Coordinate with other contributors so effort doesn't overlap. Small documentation fixes, reproductions, UI/accessibility improvements and regression tests are welcome.
 
-Here are some ways you can contribute:
-- Try building or deploying Chessrolette and give feedback.
-- Help with open issues or create your own
-- Share your thoughts and suggestions with us
-- Help create tutorials and blog posts
-- Request a feature by submitting a proposal
-- Report a bug
-- Improve documentation - fix incomplete or missing docs, bad wording, examples or explanations.
+## Get the code
 
-## Responsibilities
-* Create issues for any major changes and enhancements that you wish to make. Discuss things transparently and get community feedback.
-* Ensure all regression tests are passing after your change
-* Keep feature versions as small as possible, preferably one new feature per version.
-* Be welcoming to newcomers and encourage diverse new contributors from all backgrounds.
+Fork [Heisenburg-z/OrbitChess](https://github.com/Heisenburg-z/OrbitChess) into your own account. No write/admin permission to the main repository or production infrastructure is necessary.
 
-## Before You Contribute
+```bash
+git clone https://github.com/YOUR_USERNAME/OrbitChess.git
+cd OrbitChess
+git remote add upstream https://github.com/Heisenburg-z/OrbitChess.git
+git fetch upstream
+git switch -c feature/short-description upstream/main
+```
 
-### Make sure your commits are signed using SSH, GPG os S/MIME
+Use Node 24 and the locked dependencies:
 
-This is **very important** so github can trace your contribution correctly, and avoid the following merging block message: 
-<img width="844" alt="Screenshot 2023-10-11 at 11 10 34 AM" src="https://github.com/movesthatmatter/movex/assets/2099521/d2d60b46-d609-4de6-a267-9bcfe63d08e6">
+```bash
+CYPRESS_INSTALL_BINARY=0 corepack yarn@1.22.22 install --frozen-lockfile --non-interactive
+npm ci --prefix deploy/public --no-audit --no-fund
+ORBITCHESS_HOSTED_BUILD_TEST=1 corepack yarn@1.22.22 vercel-build
+```
 
-Please follow this guide to [learn more about signing commits](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification).
+Use the handbook's disposable local public lobby with mock email; for private media work, follow [LOCAL.md](docs/LOCAL.md). Do not use the inherited upstream Twilio/Fly.io setup or real accounts to run the public stack. You don't need an SMTP password, Google provider secret, Cloudflare token, Vercel credentials, or SSH to the maintainer's server.
 
-## Your First Contribution
+## Develop and verify
 
-Unsure where to begin contributing to Movex? You can start by looking through the _good-fist-issue_ and _help-wanted_ issues:
-- Good first issues - issues which should only require a few lines of code, and a test or two.
-- Help wanted issues - issues which should be a bit more involved than beginner issues.
+- One focused branch/PR per task; preserve the responsive OrbitChess visual identity.
+- Add regression tests for fixes; preserve guest, ranked, history, bot and private media boundaries.
+- Run relevant TypeScript, Jest, Node and hosted build checks documented in the handbook. At least `npm test --prefix deploy/public` for public backend changes.
+- For UI changes, include synthetic-data screenshots and checks at 320px, 390px and desktop, with keyboard and mobile touch functionality.
+- For account/social changes, test unauthorized cases, privacy settings, blocks, session revocation and race conditions. Never contact real player emails, expose private data, or use a copied production DB.
+- Keep secrets out of Git (including .env, OAuth/SMTP configs, tokens, test screenshots and database backups). Privately report security issues to the maintainer instead of publicly posting exploitation steps or leaked credentials.
+- Sign commits if your maintainer's branch rules require it; [GitHub commit verification](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification). Small, descriptive ordinary Git commits are fine.
 
-> **Working on your first Pull Request?**
-> You can learn how from this *free* series [How to Contribute to an Open Source Project on GitHub](https://kcd.im/pull-request)
+## Open a pull request
 
-# Development
+```bash
+git diff --check
+git status --short
+git add <changed-files>
+git commit -m "Fix: describe the focused OrbitChess change"
+git push -u origin feature/short-description
+```
 
-## Step 1. Clone the repo
+Open your PR from your fork's branch to **Heisenburg-z/OrbitChess:main**. Give it a descriptive title, link the relevant issue (e.g. `Fixes #42` only when entirely resolved), explain why and what changed, include actual test evidence, and state any known limitations. Flag whether a backend rebuild, migration, new provider configuration or rollback precautions are required. The handbook includes a template.
 
-Fork, then clone the repo:
+GitHub Actions and Vercel checks should pass. Respond to review comments. The maintainer handles merging and production deployment, not contributors; do not request credentials or attempt production restarts. Vercel previews cannot access the live public API and are not end-to-end proof.
 
-git clone https://github.com/your-username/chessroulette.git
-
-## Step 2. Build the Project
-
-This repo uses Yarn for all package management.
-
-## Step 3. Testing
-
-`yarn test`
-
-To continuously watch and run tests, run the following:
-
-`yarn test --watch`
-
-Alternatively, to skip the nx caches you can run:
-
-`yarn test --watch -- --skip-nx-cache`
-
-## Step 4. Run the project
-
-Start the Client
-
-`yarn start:client`
-
-Start the Server (Movex)
-
-`yarn start:movex`
-
-## Step 4. Commit your changes
-
-This repo uses [commitizen](https://github.com/commitizen/cz-cli) to keep the commits structured and tidy.
-
-To commit run the following:
-
-`yarn commit`
-
-Optionally, if you'd like to keep running `git commit` you can configure the git hooks as in this [tutorial](https://github.com/commitizen/cz-cli#optional-running-commitizen-on-git-commit).
-
-## Step 5. Sending a Pull Request
-For non-trivial changes, please open an issue with a proposal for a new feature or refactoring before starting on the work. We don't want you to waste your efforts on a pull request that we won't want to accept.
-
-In general, the contribution workflow looks like this:
-
-1. Open a new issue in the Issue tracker.
-1. Fork the repo.
-1. Create a new feature branch based off the master branch.
-1. Make sure all tests pass and there are no linting errors.
-1. Submit a pull request, referencing any issues it addresses. [See Opening New PR Requirements](#opening-pull-request-requirements)
-1. Please try to keep your pull request focused in scope and avoid including unrelated commits.
-
-#### Opening Pull Request Requirements:
-- A Pull Request always refers to an Open Issue.
-- The Title of a Pull Request should look like '{ADD|FIX|REFACTOR|REVERT} "[{Issue Scope}]{Issue Title} #{Issue Id}"'.
-- Reference the Issue it addresses in the Description of the PR by its Id, so when the PR gets merged the Issue gets closed automatically
-
-After you have submitted your pull request, we'll try to get back to you as soon as possible. We may suggest some changes or improvements.
-
-# Thank you for your contribution! 🙏
+Thank you for making the project stronger, and for keeping teammates and players safe.

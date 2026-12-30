@@ -14,9 +14,12 @@ import Link from './link';
 import { checkPrivateServer, reachabilityError } from './privateAccess';
 import { normalizePrivateAddress } from '@app/modules/LocalAccess/origin';
 import { BotGame } from './public/BotGame';
+import { readPractice } from './public/practicePosition';
 import { AccountPage } from './public/AccountPage';
 import { PublicGame } from './public/PublicGame';
 import { HomeLobby } from './public/HomeLobby';
+import { PlayerDirectory } from './public/PlayerDirectory';
+import { PlayerDashboardExtras } from './public/PlayerDashboardExtras';
 import { checkPublicHealth, publicApi, parseFormat, type TimeFormat } from './public/publicClient';
 
 const key = 'orbit-private-backend';
@@ -69,9 +72,13 @@ function App() {
     setBackend(''); setDraft(''); setVerified(false); setError(''); setFallback('');
   }
   if(path==='/account')return <AccountPage/>;
-  if(path==='/bots')return <BotGame/>;
-  if(path==='/review')return <PublicGame key={'archive:'+params.get('id')} mode="ranked" archiveId={params.get('id')??'invalid'}/>;
-  if(path==='/play'){const mode=params.get('mode')==='ranked'?'ranked':'guest';return <PublicGame key={'play:'+mode} mode={mode} requestedFormat={parseFormat(params.get('format'))}/>;}
+  if(path==='/dashboard')return <PlayerDashboardExtras/>;
+  if(path==='/players')return <PlayerDirectory key="directory"/>;
+  const player=path.match(/^\/players\/([a-zA-Z0-9_]{3,24})$/);
+  if(player)return <PlayerDirectory key={player[1].toLowerCase()} handle={player[1]}/>;
+  if(path==='/bots'){const practice=params.get('position')==='review'?readPractice():null;return <BotGame key={practice?'position':'standard'} initialMoves={practice?.moves} back={practice?.back}/>;}
+  if(path==='/review'){const publicArchive=params.get('public')==='1';return <PublicGame key={'archive:'+publicArchive+':'+params.get('id')} mode="ranked" archiveId={params.get('id')??'invalid'} publicArchive={publicArchive}/>;}
+  if(path==='/play'){const mode=params.get('mode')==='ranked'?'ranked':'guest';const attachChallenge=mode==='ranked'&&params.get('challenge')==='1';return <PublicGame key={'play:'+mode+':'+attachChallenge} mode={mode} requestedFormat={parseFormat(params.get('format'))} attachChallenge={attachChallenge}/>;}
   const room = path.match(/^\/room\/a\/meetup\/([a-z0-9_-]{1,100})$/i);
   const join = path.match(/^\/room\/join\/([a-z0-9_-]{1,100})$/i);
   if (backend && (path === '/room/find' || path === '/room/new' || room || join)) {

@@ -1,0 +1,16 @@
+import {request,type PlayerProfile,type Rating,type SavedGame,type TimeFormat,type Color,type Result} from './publicClient';
+export type Privacy={profile:boolean;history:boolean;presence:boolean};
+export type Relationship='friend'|'sent'|'received'|null;
+export type PublicPlayer={handle:string;joinedAt:number;self:boolean;online:boolean|null;ratings:Rating[];relationship:Relationship;historyShared:boolean};
+export type PublicMatch={id:string;format:TimeFormat;friendly:boolean;startedAt:number;endedAt:number;reason:Result['reason'];winner:Color|null;white:string;black:string;plies:number};
+export type DirectoryProfile=PublicPlayer&{games:PublicMatch[];nextOffset:number|null};
+export type Friend={handle:string;relationship:Exclude<Relationship,null>;online:boolean|null;profileShared:boolean};
+export type Challenge={id:string;handle:string;incoming:boolean;format:TimeFormat;expiresAt:number};
+export type RatingPoint={at:number;rating:number};
+export type Dashboard={profile:PlayerProfile;privacy:Privacy;friends:Friend[];challenges:Challenge[];progress:Record<Rating['category'],RatingPoint[]>;recent:SavedGame[];friendlyGame:{id:string;format:TimeFormat}|null};
+export const directorySearch=(query:string,offset:number,token:string)=>request<{players:PublicPlayer[];nextOffset:number|null}>('players/search',{query,offset},token);
+export const directoryProfile=(handle:string,offset:number,token:string)=>request<DirectoryProfile>('players/profile',{handle,offset},token);
+export const playerDashboard=(token:string)=>request<Dashboard>('social/dashboard',{},token);
+export const privacySave=(token:string,privacy:Privacy)=>request<Privacy>('social/privacy',privacy,token);
+export const friendAction=(token:string,handle:string,action:'request'|'accept'|'remove')=>request<Friend[]>('social/friend',{handle,action},token);
+export const challengeAction=(token:string,body:{action:'send';handle:string;format:TimeFormat}|{action:'accept'|'decline'|'cancel';id:string})=>request<{challenges:Challenge[];gameId?:string}>('social/challenge',body,token);

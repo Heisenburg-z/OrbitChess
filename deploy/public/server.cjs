@@ -4,7 +4,7 @@ const net=require('node:net');
 const {createLobby,LobbyError,tokenPattern,keyOf,FORMATS}=require('./lobby.cjs');
 const prodOrigin='https://chess.devorbit.co.za';
 const prodHost='chess-api.devorbit.co.za';
-const routes=new Set(['/v1/health','/v1/session','/v1/status','/v1/join','/v1/cancel','/v1/move','/v1/resign','/v1/ready','/v1/draw','/v1/premove','/v1/account/register','/v1/account/login','/v1/account/logout','/v1/account/profile','/v1/account/history','/v1/account/game','/v1/account/verify','/v1/account/resend','/v1/chat','/v1/account/unblock']);
+const routes=new Set(['/v1/health','/v1/session','/v1/status','/v1/join','/v1/cancel','/v1/move','/v1/resign','/v1/ready','/v1/draw','/v1/premove','/v1/account/register','/v1/account/login','/v1/account/logout','/v1/account/profile','/v1/account/history','/v1/account/game','/v1/account/verify','/v1/account/resend','/v1/chat','/v1/account/unblock','/v1/account/reset-request','/v1/account/reset-password','/v1/account/google-start','/v1/account/google-finish','/v1/players/search','/v1/players/profile','/v1/players/game','/v1/social/dashboard','/v1/social/privacy','/v1/social/friend','/v1/social/challenge']);
 function limiter(windowMs,limit,maxKeys=2048,now=Date.now){
   const map=new Map();
   return key=>{
@@ -41,11 +41,11 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
     res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(allow?cors:{})});
     res.end(JSON.stringify(value));
   }
-  async function parse(req){
+  async function parse(req,limit=1024){
     if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))throw new LobbyError('JSON required.',415);
-    if(Number(req.headers['content-length']||0)>1024)throw new LobbyError('Request too large.',413);
+    if(Number(req.headers['content-length']||0)>limit)throw new LobbyError('Request too large.',413);
     let size=0;const chunks=[];
-    for await(const chunk of req){size+=chunk.length;if(size>1024)throw new LobbyError('Request too large.',413);chunks.push(chunk);}
+    for await(const chunk of req){size+=chunk.length;if(size>limit)throw new LobbyError('Request too large.',413);chunks.push(chunk);}
     try{const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!value||typeof value!=='object'||Array.isArray(value))throw Error();return value;}
     catch{throw new LobbyError('Invalid request.');}
   }
@@ -62,7 +62,7 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
     if(!allow&&!localHealth){json(res,403,{error:'This website is not allowed.'});return;}
     if(!(req.method==='OPTIONS'?preflightRate:ipRate)(ip)){json(res,429,{error:'Too many requests. Try again shortly.'},allow);return;}
     if(req.method==='OPTIONS'){res.writeHead(204,cors);res.end();return;}
-    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true,accounts:!!accounts,ranked:!!accounts,social:false,rankedChat:!!accounts?.safety,emailVerification:true,mailConfigured:!!accounts?.mailConfigured},allow);return;}
+    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true,accounts:!!accounts,ranked:!!accounts,social:false,rankedChat:!!accounts?.safety,playerDirectory:!!accounts?.social,playerFriends:!!accounts?.social,emailVerification:true,mailConfigured:!!accounts?.mailConfigured,passwordRecovery:!!accounts?.authSecurity?.passwordRecovery,googleSignIn:!!accounts?.authSecurity?.googleConfigured},allow);return;}
     if(req.method!=='POST'){json(res,405,{error:'Method not allowed.'},allow);return;}
     try{
       if(route==='/v1/health')throw new LobbyError('Method not allowed.',405);
@@ -71,9 +71,42 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
         await parse(req);json(res,200,lobby.createSession(),allow);return;
       }
       const header=req.headers.authorization||'',token=header.startsWith('Bearer ')?header.slice(7):'';
+      if(route.startsWith('/v1/players/')||route.startsWith('/v1/social/')){
+        if(!accounts?.social)throw new LobbyError('Player services are still updating.',503);
+        const accountId=token?accounts.authenticate(token):null;
+        if(token&&!accountId)throw new LobbyError('Sign in again.',401);
+        if(route.startsWith('/v1/social/')&&!accountId)throw new LobbyError('Sign in again.',401);
+        if(accountId&&!sessionRate(keyOf(token)))throw new LobbyError('Too many requests. Try again shortly.',429);
+        const body=await parse(req),social=accounts.social;
+        if(accountId)social.touch(accountId);
+        let value;
+        if(route==='/v1/players/search')value=social.search(accountId,body);
+        else if(route==='/v1/players/profile')value=social.viewProfile(accountId,body);
+        else if(route==='/v1/players/game')value=social.publicGame(accountId,body);
+        else if(route==='/v1/social/dashboard')value={...social.dashboard(accountId),friendlyGame:lobby.getFriendGame(accountId)};
+        else if(route==='/v1/social/privacy')value=social.setPrivacy(accountId,body);
+        else if(route==='/v1/social/friend')value=social.friend(accountId,body);
+        else if(route==='/v1/social/challenge'){
+          if(body.action==='send'||body.action==='accept')lobby.attachAccount(token,accountId);
+          value=social.challenge(accountId,body,(from,to,format)=>lobby.friendGame(from,to,format));
+        }
+        json(res,200,value,allow);return;
+      }
       if(route.startsWith('/v1/account/')){
         if(!accounts)throw new LobbyError('Player accounts are not available yet. Guest play is still available.',503);
         const action=route.slice('/v1/account/'.length);
+        if(['reset-request','reset-password','google-start','google-finish'].includes(action)){
+          if(!accounts.authSecurity)throw new LobbyError('Account security upgrade is not available yet.',503);
+          if(!credentialRate(ip))throw new LobbyError('Too many account security requests. Wait a minute.',429);
+          const body=await parse(req,action==='google-finish'?4096:1024);
+          const id=accounts.authenticate(token);
+          let result;
+          if(action==='reset-request')result=accounts.authSecurity.requestReset(body);
+          else if(action==='reset-password')result=await accounts.authSecurity.resetPassword(body);
+          else if(action==='google-start')result=await accounts.authSecurity.startGoogle(body,id,token);
+          else result=await accounts.authSecurity.finishGoogle(body,id,token);
+          json(res,200,result,allow);return;
+        }
         if(action==='register'||action==='login'){
           if(!credentialRate(ip))throw new LobbyError('Too many sign-in attempts. Wait a minute.',429);
           const body=await parse(req),handle=typeof body.handle==='string'?body.handle.trim().toLowerCase().slice(0,24):'';
@@ -91,13 +124,14 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
         const accountId=accounts.authenticate(token);
         if(!accountId)throw new LobbyError('Sign in again.',401);
         if(!sessionRate(keyOf(token)))throw new LobbyError('Too many requests. Try again shortly.',429);
+        accounts.social?.touch(accountId);
         const body=await parse(req);
         if(action==='profile')json(res,200,accounts.profile(accountId),allow);
         else if(action==='history')json(res,200,accounts.history(accountId,body.offset??0),allow);
         else if(action==='game')json(res,200,accounts.game(accountId,body.id),allow);
         else if(action==='unblock')json(res,200,accounts.safety.unblock(accountId,body.handle),allow);
         else if(action==='logout'){
-          lobby.signOutAccount(token,accountId);accounts.logout(token);json(res,200,{signedOut:true},allow);
+          lobby.signOutAccount(token,accountId);accounts.social?.forget(accountId);accounts.logout(token);json(res,200,{signedOut:true},allow);
         }
         return;
       }
@@ -106,6 +140,7 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
       if(kind!==null){
         const accountId=accounts?.authenticate(token);
         if(!accountId)throw new LobbyError('Session expired. Sign in or start a guest game.',401);
+        accounts.social?.touch(accountId);
         lobby.attachAccount(token,accountId);
       }else if(!lobby.hasSession(token))throw new LobbyError('Session expired. Start a new game.',401);
       if(!sessionRate(keyOf(token)))throw new LobbyError('Too many requests. Try again shortly.',429);
@@ -129,7 +164,7 @@ if(require.main===module){
   // Container is unprivileged. Compose publishes only to the host loopback.
   let accounts=null;
   if(process.env.ORBIT_ACCOUNTS_DB){
-    try{process.umask(0o077);const mail=require('./mail.cjs'),sender=mail.loadMailer();accounts=require('./accounts.cjs').openAccounts(process.env.ORBIT_ACCOUNTS_DB,{sendVerificationMail:sender?sender.send:null,verificationKey:mail.loadVerificationKey()});}
+    try{process.umask(0o077);const mail=require('./mail.cjs'),sender=mail.loadMailer();accounts=require('./accounts.cjs').openAccounts(process.env.ORBIT_ACCOUNTS_DB,{sendVerificationMail:sender?sender.send:null,sendResetMail:sender?sender.sendReset:null,google:require('./google-auth.cjs').loadGoogle(),verificationKey:mail.loadVerificationKey()});}
     catch(e){console.error('OrbitChess accounts unavailable; guest lobby remains active.',e.message);}
   }
   const server=makeServer({origin,edge,accounts});if(accounts)server.on('close',()=>accounts.close());server.listen(4290,'0.0.0.0',()=>console.log('OrbitChess public casual game service listening on port 4290; host publication must stay loopback.'));

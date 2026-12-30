@@ -1,7 +1,7 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Chess} from 'chess.js';
 import type {Game} from './publicClient';
-import {replay,parseInfo,formatEval,expectedWhite,terminalEvaluation,toSan,classifyMove,gradeClass,type Evaluation,type ReviewData,type MoveGrade} from './reviewModel';
+import {replay,parseInfo,formatEval,expectedWhite,estimateGame,terminalEvaluation,toSan,classifyMove,gradeClass,type Evaluation,type ReviewData,type MoveGrade} from './reviewModel';
 export {replay} from './reviewModel';
 
 export function exportPgn(game:Game){
@@ -81,6 +81,9 @@ export function AnalysisPanel({game,ply,onPly,data,onData}:{game:Game;ply:number
  }
  if(!game.result)return null;
  const evaluation=data.evaluations[ply],grade=data.grades[ply],total=game.moves.length+1,done=Object.keys(data.evaluations).length;
+ const estimates=estimateGame(game.moves.length,data.evaluations);
+ const estimateLabel=(side:'w'|'b')=>estimates[side].accuracy===null?'—':estimates[side].accuracy!.toFixed(1)+'%';
+ const ratingLabel=(side:'w'|'b')=>estimates[side].performance===null?'—':String(estimates[side].performance);
  const counts=(side:number,label:MoveGrade)=>Object.entries(data.grades).filter(([i,g])=>Number(i)%2===side&&g.grade===label).length;
  const keyMoves=Object.entries(data.grades).filter(([,g])=>['Inaccuracy','Mistake','Blunder','Brilliant candidate'].includes(g.grade)).map(([i])=>Number(i)).sort((a,b)=>a-b);
  const points=Object.entries(data.evaluations).sort(([a],[b])=>+a-+b).map(([i,e])=>[Number(i)/Math.max(1,total-1)*280,58-expectedWhite(e)*56]);
@@ -93,6 +96,22 @@ export function AnalysisPanel({game,ply,onPly,data,onData}:{game:Game;ply:number
    {evaluation?.pv?.length?<p className="review-line">Suggested line: {evaluation.pv.slice(0,6).join(' ')}</p>:null}
    {!!keyMoves.length&&<div className="analysis-buttons"><button className="orbit-cta" disabled={!keyMoves.some(i=>i<ply)} onClick={()=>onPly(keyMoves.filter(i=>i<ply).slice(-1)[0]!)}>Previous key move</button><button className="orbit-cta" disabled={!keyMoves.some(i=>i>ply)} onClick={()=>onPly(keyMoves.find(i=>i>ply)!)}>Next key move</button></div>}
    {points.length>1&&<svg className="review-graph" viewBox="0 0 280 60" role="img" aria-label="Estimated evaluation history"><path d="M0 30 H280" stroke="#72867b" strokeDasharray="3 4" fill="none"/><polyline points={points.map(p=>p.join(',')).join(' ')} fill="none" stroke="#8be6b6" strokeWidth="2"/><path d={'M'+ply/Math.max(1,total-1)*280+' 0 V60'} stroke="#e7c783" strokeWidth="1.5"/></svg>}
+   <section aria-label="Estimated game performance">
+     <h3>Estimated game performance</h3>
+     <small>Stockfish-based estimates only. Performance is not your official Elo.</small>
+     <div className="review-counts">
+       <div className="review-count-head"><span>Game estimate</span><span>White</span><span>Black</span></div>
+       <div><span>Accuracy</span><strong>{estimateLabel('w')}</strong><strong>{estimateLabel('b')}</strong></div>
+       <div><span>Game performance rating</span><strong>{ratingLabel('w')}</strong><strong>{ratingLabel('b')}</strong></div>
+       <div><span>Moves analyzed</span><strong>{estimates.w.analyzed}/{estimates.w.total}</strong><strong>{estimates.b.analyzed}/{estimates.b.total}</strong></div>
+     </div>
+     {Object.values(estimates).some(e=>e.analyzed<e.total)&&<small>Partial accuracy estimates are based only on analyzed moves. Continue the review for full-game statistics.</small>}
+     {Object.values(estimates).some(e=>e.analyzed===e.total&&e.total<5)&&<small>Game performance rating requires at least five analyzed moves per player.</small>}
+     <details className="review-explanation">
+       <summary>How estimates are calculated</summary>
+       <p>These are OrbitChess estimates, not official Elo or a calibrated player-strength measure. Stockfish’s white-perspective evaluation is mapped to estimated winning chances. Accuracy is the average of 100 × exp(−3 × estimated chance lost) for each player’s analyzed moves. The illustrative performance rating maps that average to 400–2800 using a fourth-power curve, rounded to the nearest 50. It is shown only for a fully reviewed side with at least five moves. Forced moves, game length and engine depth can strongly affect these values; they are not directly comparable with Chess.com or Lichess accuracy or ratings and do not change account Elo.</p>
+     </details>
+   </section>
    {Object.keys(data.grades).length>0&&<div className="review-counts"><div className="review-count-head"><span>Move quality</span><span>White</span><span>Black</span></div>{labels.map(label=><div key={label}><span className={'grade '+gradeClass(label)}>{label}</span><strong>{counts(1,label)}</strong><strong>{counts(0,label)}</strong></div>)}</div>}
    {error&&<p role="alert">{error}</p>}
    <div className="analysis-buttons"><button className="orbit-cta" disabled={busy||chess.isGameOver()} onClick={()=>analyze(false)}>Analyze position deeper</button></div>

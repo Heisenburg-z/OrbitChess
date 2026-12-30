@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {Chess}=require('chess.js');
-const {parseInfo,expectedWhite,formatEval,terminalEvaluation,toSan,classifyMove,buildReview}=require('../apps/orbitchess-frontend/public/reviewModel.ts');
+const {parseInfo,expectedWhite,formatEval,terminalEvaluation,toSan,classifyMove,buildReview,estimateGame}=require('../apps/orbitchess-frontend/public/reviewModel.ts');
 const cp=(score,bestUci,best)=>({depth:16,kind:'cp',score,bestUci,best});
 test('scores and PV use white perspective; bounded scores are ignored',()=>{
  const e=parseInfo('info depth 16 score cp 120 nodes 100 pv e7e5 g1f3','b');
@@ -25,4 +25,35 @@ test('brilliant candidate requires depth, material offered and best reply captur
  assert.equal(classifyMove(before,after,board.fen(),'Rd3').grade,'Brilliant candidate');
  assert.notEqual(classifyMove({...before,depth:5},after,board.fen(),'Rd3').grade,'Brilliant candidate');
  assert.notEqual(classifyMove(before,{...after,bestUci:'d4c4'},board.fen(),'Rd3').grade,'Brilliant candidate');
+});
+
+test('estimated accuracy separates both sides and does not imply an official rating',()=>{
+ const e={0:cp(0),1:cp(-400),2:cp(0),3:cp(0)};
+ const result=estimateGame(3,e);
+ assert.equal(result.w.total,2);assert.equal(result.b.total,1);
+ assert.ok(result.w.accuracy<100);assert.ok(result.b.accuracy<100);
+ assert.equal(result.w.performance,null);
+ assert.equal(estimateGame(0,{}).w.accuracy,null);
+ const perfect=Object.fromEntries(Array.from({length:11},(_,i)=>[i,cp(0)]));
+ const full=estimateGame(10,perfect);
+ assert.equal(full.w.accuracy,100);assert.equal(full.b.accuracy,100);
+ assert.equal(full.w.performance,2800);assert.equal(full.b.performance,2800);
+});
+test('estimated accuracy only includes adjacent positions and hides performance until full coverage',()=>{
+ const evaluations=Object.fromEntries(Array.from({length:25},(_,i)=>[i,cp(i%2?-100:0)]));
+ delete evaluations[8];
+ const partial=estimateGame(24,evaluations);
+ assert.equal(partial.w.analyzed,11);assert.equal(partial.b.analyzed,11);
+ assert.equal(partial.w.performance,null);assert.equal(partial.b.performance,null);
+ evaluations[8]=cp(0);
+ const full=estimateGame(24,evaluations);
+ assert.equal(full.w.analyzed,12);assert.equal(full.b.analyzed,12);
+ assert.ok(full.w.performance>=400&&full.w.performance<=2800);
+ assert.ok(full.w.accuracy<100&&full.b.accuracy<100);
+ const onlyWhite=estimateGame(1,{0:cp(0),1:cp(500)});
+ assert.equal(onlyWhite.w.accuracy,100);assert.equal(onlyWhite.b.accuracy,null);
+});
+test('mate swings stay within the bounded accuracy scale and are mover-relative',()=>{
+ const result=estimateGame(2,{0:cp(0),1:{kind:'mate',score:-1,depth:16},2:{kind:'mate',score:-1,depth:0}});
+ assert.ok(result.w.accuracy<30);assert.equal(result.b.accuracy,100);
 });

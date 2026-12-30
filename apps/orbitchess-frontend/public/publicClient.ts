@@ -9,7 +9,7 @@ export type Clock={w:number;b:number;incrementMs:number;running:boolean};
 export type Premove={from:Square;to:Square;promotion?:'q'|'r'|'b'|'n'};
 export type ChatMessage={id:string;by:Color;text:string};
 export type MatchChat={version:number;messages:ChatMessage[];muted:boolean;blocked:boolean;reported:boolean;canSend:boolean;suspended?:boolean;unavailable?:boolean};
-export type Game={id:string;color:Color;fen:string;turn:Color;revision:number;moves:string[];lastMove:{from:Square;to:Square}|null;result:Result|null;format?:TimeFormat|'untimed';ready?:boolean;clock?:Clock|null;drawOffer?:{by:Color;revision:number}|null;premove?:Premove|null;ranked?:boolean;whiteName?:string;blackName?:string;saved?:boolean;chat?:MatchChat};
+export type Game={id:string;color:Color;fen:string;turn:Color;revision:number;moves:string[];lastMove:{from:Square;to:Square}|null;result:Result|null;format?:TimeFormat|'untimed';ready?:boolean;clock?:Clock|null;drawOffer?:{by:Color;revision:number}|null;premove?:Premove|null;ranked?:boolean;friendly?:boolean;whiteName?:string;blackName?:string;saved?:boolean;chat?:MatchChat};
 export type State={state:'idle'}|{state:'waiting';format?:TimeFormat|'untimed'}|{state:'game';game:Game};
 const prod='https://chess.devorbit.co.za';
 const origin=typeof location==='undefined'?'':location.origin;
@@ -44,8 +44,8 @@ const accountKey='orbit-player-account-v1';
 export function readAccountToken(){try{return sessionStorage.getItem(accountKey)||'';}catch{return '';}}
 export function saveAccountToken(token:string){try{if(token)sessionStorage.setItem(accountKey,token);else sessionStorage.removeItem(accountKey);}catch{/* no persistent browser secret */}}
 export type Rating={category:'bullet'|'blitz'|'rapid'|'classical';elo:number;played:number;wins:number;losses:number;draws:number};
-export type PlayerProfile={handle:string;joinedAt:number;emailVerified:boolean;ratings:Rating[];blockedPlayers?:string[];chatSuspended?:boolean};
-export type SavedGame={id:string;format:TimeFormat;status:'rated'|'unrated'|'aborted';startedAt:number;endedAt:number;opponent:string;color:Color;winner:Color|null;reason:Result['reason'];plies:number;ratingBefore:number|null;ratingAfter:number|null;ratingChange:number|null};
+export type PlayerProfile={handle:string;joinedAt:number;emailVerified:boolean;ratings:Rating[];blockedPlayers?:string[];chatSuspended?:boolean;googleLinked?:boolean};
+export type SavedGame={friendly?:boolean;id:string;format:TimeFormat;status:'rated'|'unrated'|'aborted';startedAt:number;endedAt:number;opponent:string;color:Color;winner:Color|null;reason:Result['reason'];plies:number;ratingBefore:number|null;ratingAfter:number|null;ratingChange:number|null};
 export type SavedGameDetail=SavedGame&{moves:string[];fen:string;white:string;black:string};
 export type PendingVerification={verificationRequired:true;pendingToken:string;email:string|null;delivery:'sent'|'failed'|'not-sent'};
 export type VerifiedAccount={token:string;profile:PlayerProfile};
@@ -61,4 +61,9 @@ export const accountHistory=(token:string,offset=0)=>request<{games:SavedGame[];
 export const accountGame=(token:string,id:string)=>request<SavedGameDetail>('account/game',{id},token);
 export const accountUnblock=(token:string,handle:string)=>request<{blockedPlayers:string[]}>('account/unblock',{handle},token);
 export const accountLogout=(token:string)=>request<{signedOut:boolean}>('account/logout',{},token);
-export async function accountCapability(){try{const h=await request<{accounts?:boolean;emailVerification?:boolean;mailConfigured?:boolean}>('health');return {available:h.accounts===true&&h.emailVerification===true,mailConfigured:h.mailConfigured===true};}catch{return {available:false,mailConfigured:false};}}
+export async function accountCapability(){try{const h=await request<{accounts?:boolean;emailVerification?:boolean;mailConfigured?:boolean;passwordRecovery?:boolean;googleSignIn?:boolean}>('health');return {available:h.accounts===true&&h.emailVerification===true,mailConfigured:h.mailConfigured===true,passwordRecovery:h.passwordRecovery===true,googleSignIn:h.googleSignIn===true};}catch{return {available:false,mailConfigured:false,passwordRecovery:false,googleSignIn:false};}}
+
+export const accountResetRequest=(email:string)=>request<{message:string}>('account/reset-request',{email});
+export const accountResetPassword=(code:string,password:string)=>request<{reset:boolean}>('account/reset-password',{code,password});
+export const accountGoogleStart=(intent:'login'|'register'|'link',body:{handle?:string;password?:string},token?:string)=>request<{url:string;state:string;binding:string}>('account/google-start',{intent,...body},token);
+export const accountGoogleFinish=(state:string,binding:string,code:string,token?:string)=>request<VerifiedAccount>('account/google-finish',{state,binding,code},token);

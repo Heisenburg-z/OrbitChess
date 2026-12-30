@@ -59,3 +59,31 @@ export function buildReview(moves:string[],evaluations:Record<number,Evaluation>
  return {evaluations,grades};
 }
 export function gradeClass(grade:MoveGrade){return grade.toLowerCase().replace(/ /g,'-');}
+
+/** Independent OrbitChess estimates. These describe Stockfish's estimated
+ * evaluation retention, not a player's skill, opponent-relative performance,
+ * or an official rating. Only pairs of analyzed positions contribute. */
+export type SideEstimate={analyzed:number;total:number;accuracy:number|null;performance:number|null};
+export function estimateGame(moves:number,evaluations:ReviewData['evaluations']):Record<Color,SideEstimate>{
+  const stats={w:{analyzed:0,total:Math.ceil(moves/2),sum:0},b:{analyzed:0,total:Math.floor(moves/2),sum:0}};
+  for(let ply=1;ply<=moves;ply++){
+    const before=evaluations[ply-1],after=evaluations[ply];
+    if(!before||!after||!Number.isFinite(before.score)||!Number.isFinite(after.score))continue;
+    const side=ply%2===1?'w':'b';
+    const loss=Math.max(0,Math.min(1,(expectedWhite(before)-expectedWhite(after))*(side==='w'?1:-1)));
+    stats[side].sum+=100*Math.exp(-3*loss);
+    stats[side].analyzed++;
+  }
+  function summarize(side:Color):SideEstimate{
+    const {analyzed,total,sum}=stats[side];
+    const mean=analyzed>0?sum/analyzed:null;
+    const accuracy=mean===null?null:Math.max(0,Math.min(100,Math.round(mean*10)/10));
+    // An illustrative, bounded, deliberately nonlinear rating-like scale.
+    // No population calibration exists; do not calculate for a partial review
+    // or a tiny sample that would inflate the estimate.
+    const performance=mean!==null&&analyzed===total&&analyzed>=5
+      ? Math.round((400+2400*Math.pow(mean/100,4))/50)*50:null;
+    return {analyzed,total,accuracy,performance};
+  }
+  return {w:summarize('w'),b:summarize('b')};
+}

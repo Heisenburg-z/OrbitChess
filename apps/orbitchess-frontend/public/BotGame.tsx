@@ -1,6 +1,8 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Chess, type Square} from 'chess.js';
+import Link from '../link';
 
+const EMPTY_MOVES:string[]=[];
 const LEVELS = [
   {label:'Beginner',skill:0,ms:250},
   {label:'Easy',skill:5,ms:350},
@@ -17,8 +19,9 @@ const reverse=(str:string)=>str.split('').reverse().join('');
 function replay(moves:string[]){const chess=new Chess();for(const move of moves)chess.move(move);return chess;}
 function Piece({color,type}:{color:Color;type:string}){return <img className="public-piece" alt="" draggable={false} src={'/pieces/'+color+type.toUpperCase()+'.svg'}/>;}
 
-export function BotGame(){
-  const [level,setLevel]=useState(0),[color,setColor]=useState<Color>('w');
+export function BotGame({initialMoves=EMPTY_MOVES,back='/'}:{initialMoves?:string[];back?:string}){
+  const initialPosition=useMemo(()=>replay(initialMoves),[initialMoves]);
+  const [level,setLevel]=useState(0),[color,setColor]=useState<Color>(()=>initialPosition.turn());
   const [game,setGame]=useState<Game|null>(null),[selected,setSelected]=useState<Square|null>(null);
   const [promotion,setPromotion]=useState<{from:Square;to:Square}|null>(null);
   const [status,setStatus]=useState<'idle'|'loading'|'thinking'|'error'>('idle');
@@ -32,7 +35,7 @@ export function BotGame(){
   const legal=selected&&humanTurn?chess.moves({square:selected,verbose:true}):[];
 
   function replace(next:Game|null){current.current=next;setGame(next);setSelected(null);setPromotion(null);drag.current=null;}
-  function start(nextLevel=level,nextColor=color){setError('');setStatus('idle');replace({id:++sequence.current,color:nextColor,level:nextLevel,moves:[],resigned:false});}
+  function start(nextLevel=level,nextColor=color){setError('');setStatus('idle');replace({id:++sequence.current,color:nextColor,level:nextLevel,moves:[...initialMoves],resigned:false});}
   function append(snapshot:Game,from:Square,to:Square,piece?:Promotion){
     if(current.current!==snapshot||snapshot.resigned)return false;
     const position=replay(snapshot.moves);
@@ -102,17 +105,19 @@ export function BotGame(){
     if(!game)return;
     const position=replay(game.moves);
     const score=game.resigned?(game.color==='w'?'0-1':'1-0'):position.isCheckmate()?(position.turn()==='w'?'0-1':'1-0'):position.isDraw()?'1/2-1/2':'*';
-    position.header('Event','OrbitChess unrated practice','White',game.color==='w'?'You':'Stockfish','Black',game.color==='b'?'You':'Stockfish','Result',score);
-    const pgn=position.pgn({maxWidth:80});
+    const exportBoard=initialMoves.length?new Chess(initialPosition.fen()):new Chess();
+    for(const move of game.moves.slice(initialMoves.length))exportBoard.move(move);
+    exportBoard.header('Event','OrbitChess unrated practice','White',game.color==='w'?'You':'Stockfish','Black',game.color==='b'?'You':'Stockfish','Result',score);
+    const pgn=exportBoard.pgn({maxWidth:80});
     const url=URL.createObjectURL(new Blob([pgn],{type:'application/x-chess-pgn'}));
     const anchor=document.createElement('a');anchor.href=url;anchor.download='OrbitChess-practice.pgn';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   const setup=<><label>Difficulty <select value={level} onChange={e=>setLevel(Number(e.target.value))}>{LEVELS.map((l,i)=><option key={l.skill} value={i}>{l.label}</option>)}</select></label><label>Play as <select value={color} onChange={e=>setColor(e.target.value as Color)}><option value="w">White</option><option value="b">Black</option></select></label></>;
   const resultLabel=result();
   return <main className="public-play">
-    <header className="public-play-header"><a href="/" className="public-brand"><img src="/orbitchess-icon.svg" alt=""/><span>OrbitChess</span></a><span className="public-mode">Unrated practice</span><a className="orbit-cta" href="/">Back</a></header>
+    <header className="public-play-header"><a href="/" className="public-brand"><img src="/orbitchess-icon.svg" alt=""/><span>OrbitChess</span></a><span className="public-mode">Unrated practice</span><Link className="orbit-cta" href={back}>Back</Link></header>
     <div className="public-play-content">
-    {!game?<section className="public-wait"><div className="orbit-eyebrow">PRACTICE · STOCKFISH 19 LITE</div><h1>Play the computer</h1><p>Train at your own pace. Local engine, legal chess and no rating or account required.</p><div className="bot-settings">{setup}</div><button className="orbit-cta orbit-cta--primary" onClick={()=>start()}>Start practice</button></section>:
+    {!game?<section className="public-wait"><div className="orbit-eyebrow">PRACTICE · STOCKFISH 19 LITE</div><h1>{initialMoves.length?'Practice from selected position':'Play the computer'}</h1><p>{initialMoves.length?'Start from the selected position in the reviewed game. This is separate, local practice and will never modify the original game.':'Train at your own pace. Local engine, legal chess and no rating or account required.'}</p><div className="bot-settings">{setup}</div><button className="orbit-cta orbit-cta--primary" onClick={()=>start()}>Start practice</button></section>:
       <div className="public-game-grid">
         <section className="public-board-zone">
           <div className="public-player"><span className="public-avatar">♟</span><div><strong>Stockfish</strong><small>{LEVELS[game.level].label}</small></div><span className={'public-turn '+(!ended&&!humanTurn?'active':'')}>{ended?'Finished':!humanTurn?'To move':'Computer'}</span></div>
