@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import Link from '../link';
+import {SavedMatchRow} from './PlayerLinks';
 import {GoogleAction,PasswordRecovery,completeGoogleCallback} from './AuthExtras';
 import {accountUnblock,accountCapability,accountRegister,accountLogin,accountProfile,accountHistory,accountLogout,accountVerify,accountResend,readAccountToken,saveAccountToken,readPendingVerification,savePendingVerification,PublicError,timeFormats,formatName,type PlayerProfile,type PendingVerification,type VerifiedAccount,type SavedGame,type TimeFormat} from './publicClient';
 
@@ -7,7 +8,6 @@ import {PlayerHubHeader,HubPanel,HubTabs,PlayerHandle,useHubSection} from './Pla
 
 const accountTabs=[{id:'play',label:'Ranked play'},{id:'history',label:'Game history'},{id:'settings',label:'Settings'}] as const;
 const categoryNames={bullet:'Bullet',blitz:'Blitz',rapid:'Rapid',classical:'Classical'} as const;
-function gameOutcome(g:SavedGame){return (g.status==='aborted'||['not-ready','time-limit','move-limit'].includes(g.reason)||g.reason==='disconnected'&&g.winner===null)?'Aborted':g.winner===null?'Draw':g.winner===g.color?'Won':'Lost';}
 export function AccountPage(){
  const {active,select}=useHubSection('/account',accountTabs,'play');
  const [profile,setProfile]=useState<PlayerProfile|null>(null),[games,setGames]=useState<SavedGame[]>([]),[nextOffset,setNextOffset]=useState<number|null>(null);
@@ -93,7 +93,7 @@ export function AccountPage(){
     </HubPanel>
     <HubPanel prefix="account" id="history" active={active}>
     <section className="account-panel account-history"><div className="account-history-heading"><div><h2>Game history</h2><p>Review a saved match and analyze it with Stockfish anytime.</p></div><button className="orbit-cta" disabled={busy} onClick={()=>{setBusy(true);void load(token.current).catch(report).finally(()=>setBusy(false));}}>Refresh</button></div>
-     {games.length?<div className="account-game-list">{games.map(g=><Link className="account-game" href={'/review?id='+encodeURIComponent(g.id)} key={g.id}><span><strong>{g.opponent}</strong><small>{formatName(g.format)} · {g.plies} plies · {new Date(g.endedAt).toLocaleDateString()}</small></span><span><strong className={gameOutcome(g)==='Won'?'win':gameOutcome(g)==='Lost'?'loss':''}>{gameOutcome(g)}</strong><small>{g.ratingChange===null?'Unrated':(g.ratingChange>=0?'+':'')+g.ratingChange+' Elo'}</small></span><span aria-hidden="true">›</span></Link>)}</div>:<p className="account-empty">No saved games yet. Start a ranked match to build your history.</p>}
+     {games.length?<div className="account-game-list">{games.map(g=><SavedMatchRow key={g.id} game={g}/>)}</div>:<p className="account-empty">No saved games yet. Start a ranked match to build your history.</p>}
      {nextOffset!==null&&<button className="orbit-cta" onClick={()=>void next()} disabled={busy}>Load more</button>}
     </section>
     </HubPanel>

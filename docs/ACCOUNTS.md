@@ -124,3 +124,14 @@ are recalculated per request, pagination returns at most 20 players, and signed-
 views exclude blocked relationships (ranks remain global). Private accounts can
 view their own rating but are not published. Anonymous views only show the
 explicitly public usernames and rated statistics, never account IDs or email.
+
+### Public head-to-head history
+
+Authenticated players can open another player's profile to see their shared
+head-to-head statistics. Completed match pages also link to a two-player
+comparison (including for anonymous viewers of a public replay). The API
+applies the same verified profile, both-player public history, block and
+completed-game rules as the public archive, before calculating totals or
+returning up to 20 games. No private history contributes to the displayed
+wins, draws, losses or count. Private or unavailable comparisons return
+no results or counts; users can independently opt in or out.

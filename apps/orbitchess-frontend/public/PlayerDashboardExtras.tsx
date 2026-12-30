@@ -1,10 +1,11 @@
 import React,{useEffect,useRef,useState} from 'react';
 import Link from '../link';
 import {useRouter} from '../navigation';
-import {formatName,readAccountToken,type Rating,type SavedGame} from './publicClient';
+import {formatName,readAccountToken,type Rating} from './publicClient';
 import {playerDashboard,privacySave,friendAction,challengeAction,type Dashboard,type Privacy,type RatingPoint,type Friend,type Challenge} from './socialClient';
 import {SocialHeader,Presence,RatingTiles,ChallengeForm} from './PlayerDirectory';
 import './social.css';
+import {SavedMatchRow} from './PlayerLinks';
 import {HubPanel,HubTabs,PlayerHandle,useHubSection} from './PlayerHub';
 
 const dashboardTabs=[{id:'overview',label:'Overview'},{id:'games',label:'Matches'},{id:'friends',label:'Friends'},{id:'privacy',label:'Privacy'}] as const;
@@ -15,7 +16,6 @@ function ProgressChart({points}:{points:RatingPoint[]}){
  const y=(n:number)=>92-(n-min)/(max-min)*84,x=(i:number)=>points.length===1?150:12+276*i/(points.length-1),line=points.map((p,i)=>x(i)+','+y(p.rating)).join(' ');
  return <><svg className="social-chart" viewBox="0 0 300 105" role="img" aria-label={'Rating progression from '+points[0].rating+' to '+points[points.length-1].rating}><line x1="12" y1="50" x2="288" y2="50" stroke="#436052" strokeDasharray="4 4"/><polyline points={line} fill="none" stroke="#7ce2a8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/><circle cx={x(points.length-1)} cy={y(points[points.length-1].rating)} r="4" fill="#b5f4cb"/></svg><div className="social-chart-labels"><span>Start: {points[0].rating}</span><span>Latest: {points[points.length-1].rating}</span></div></>;
 }
-function outcome(g:SavedGame){return g.status==='aborted'||['not-ready','time-limit','move-limit'].includes(g.reason)||g.reason==='disconnected'&&g.winner===null?'Aborted':g.winner===null?'Draw':g.winner===g.color?'Won':'Lost';}
 const friendlyLink=(format:string)=>'/play?mode=ranked&challenge=1&format='+encodeURIComponent(format);
 export function PlayerDashboardExtras(){
  const {active,select}=useHubSection('/dashboard',dashboardTabs,'overview');
@@ -71,7 +71,7 @@ export function PlayerDashboardExtras(){
  </div>
  </HubPanel>
  <HubPanel prefix="dashboard" id="games" active={active}>
- <section className="account-panel social-history"><div className="account-history-heading"><h2>Recent matches</h2><Link className="orbit-cta" href="/account?tab=history">Full history</Link></div>{data.recent.length?<div className="account-game-list">{data.recent.map(g=><Link key={g.id} className="account-game" href={'/review?id='+encodeURIComponent(g.id)}><span><strong>{g.opponent}</strong><small>{formatName(g.format)} · {new Date(g.endedAt).toLocaleDateString()}</small></span><span><strong>{outcome(g)}</strong><small>{g.ratingChange===null?'Unrated':(g.ratingChange>=0?'+':'')+g.ratingChange+' Elo'}</small></span><span aria-hidden="true">›</span></Link>)}</div>:<p className="account-empty">Play a match to begin your history.</p>}</section>
+ <section className="account-panel social-history"><div className="account-history-heading"><h2>Recent matches</h2><Link className="orbit-cta" href="/account?tab=history">Full history</Link></div>{data.recent.length?<div className="account-game-list">{data.recent.map(g=><SavedMatchRow key={g.id} game={g}/>)}</div>:<p className="account-empty">Play a match to begin your history.</p>}</section>
  </HubPanel>
  </>}</>}
  </main>;

@@ -175,3 +175,14 @@ volume and tunnel. No database migration is required by this change.
 After the rebuild, health advertises `gameIdRequired:true`. Older cached
 clients that omit IDs must reload the current frontend before playing;
 the server intentionally rejects their game-changing requests safely.
+
+### Automatic post-game exploration
+
+On a completed match (or saved public/private replay), analysis opens in
+local variation mode automatically. The final position is selected unless
+it is terminal, in which case the preceding ply is selected so alternatives
+can be explored. Review navigation keeps exploration enabled and clears the
+hypothetical branch; Game review switches to the original move grading,
+evaluation graph and full-game stats. Analysis never runs in an active game
+and never modifies the stored match or Elo. Ranked player usernames open
+their profiles, with an active-game link opening a separate tab.

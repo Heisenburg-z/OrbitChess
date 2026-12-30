@@ -236,3 +236,13 @@
 .account-form .signup-privacy{display:flex;align-items:flex-start;gap:.65rem;padding:.8rem;background:#203b2f;border:1px solid #50795e;border-radius:8px;margin:.35rem 0;font-size:.84rem;cursor:pointer}
 .account-form .signup-privacy input{flex:none;width:18px;height:18px;margin:.1rem 0 0;padding:0;accent-color:#7ce2a8}
 .signup-privacy span{display:grid;gap:.4rem;min-width:0}.signup-privacy small{color:var(--orbit-muted);font-size:.75rem;line-height:1.45;font-weight:400}
+
+/* Usernames are distinct from archive/review actions. Active match links
+   open a separate tab so browsing a profile cannot interrupt the board. */
+.player-name-link{color:var(--orbit-accent,#8de4ad);text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.player-name-link:focus-visible{outline:2px solid var(--orbit-accent,#8de4ad);outline-offset:3px;border-radius:3px}
+.public-player>div{min-width:0}.public-player .player-name-link{font-weight:800}
+.public-match-row{grid-template-columns:minmax(0,1fr) auto auto;cursor:default}.public-match-row .orbit-cta{min-height:32px;padding:.4rem .55rem;white-space:nowrap}
+.public-match-row strong{overflow-wrap:anywhere}.head-matchup{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.5rem;align-items:center;text-align:center;margin:1rem 0}.head-matchup>span{font-size:.7rem;color:var(--orbit-muted);font-weight:800}
+.head-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}.head-stats>div{display:grid;gap:.25rem;padding:.8rem .5rem;background:#203a30;border-radius:8px;text-align:center;min-width:0}.head-stats strong{color:#b8f3d3;font-size:1.65rem}.head-stats small{font-size:.72rem;color:var(--orbit-muted);overflow-wrap:anywhere}
+@media(max-width:430px){.public-match-row{grid-template-columns:minmax(0,1fr) auto;gap:.4rem}.public-match-row>.orbit-cta{grid-column:1/-1;justify-self:start}.head-stats>div{padding:.65rem .25rem}}

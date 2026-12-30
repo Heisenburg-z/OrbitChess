@@ -101,12 +101,14 @@ test('social HTTP boundaries enforce origin, verified bearer and public opt-in',
   assert.equal((await call('social/dashboard')).status,401);assert.equal((await call('players/search',{},'',{Origin:'https://evil.invalid'})).status,403);
   assert.equal((await call('players/profile',{handle:'alice'})).status,404);
   assert.equal((await call('players/leaderboard',{category:'rapid'},'',{Origin:'https://evil.invalid'})).status,403);
+  assert.equal((await call('players/head-to-head',{handle:'alice',against:'bob'},'',{Origin:'https://evil.invalid'})).status,403);
+  const comparison=await call('players/head-to-head',{handle:'alice',against:'bob'}).then(r=>r.json());assert.equal(comparison.available,false);assert.equal(comparison.stats,null);
   const privateRank=await call('players/leaderboard',{category:'rapid'},a.token).then(r=>r.json());assert.equal(privateRank.my.publicProfile,false);assert.deepEqual(privateRank.entries,[]);
   assert.equal((await call('social/privacy',privacy(),a.token)).status,200);assert.equal((await call('players/profile',{handle:'alice'})).status,200);
   const board=await call('players/leaderboard',{category:'rapid'}).then(r=>r.json());assert.equal(board.my,null);assert.equal(board.entries[0].handle,'alice');assert.equal(board.entries[0].rank,null);
   assert.equal((await call('players/leaderboard',{category:'invalid'})).status,400);
   assert.equal((await call('social/challenge',{action:'send',handle:'alice',format:'rapid'},a.token)).status,403);
-  s.logout(a.token);assert.equal((await call('players/search',{},a.token)).status,401);assert.equal((await call('players/leaderboard',{},a.token)).status,401);
+  s.logout(a.token);assert.equal((await call('players/search',{},a.token)).status,401);assert.equal((await call('players/leaderboard',{},a.token)).status,401);assert.equal((await call('players/head-to-head',{handle:'alice'},a.token)).status,401);
  }finally{await new Promise(resolve=>server.close(resolve));s.close();}
 });
 
@@ -173,5 +175,34 @@ test('disclosed new signup preference applies after verification and can be swit
   const login=await s.login({handle:'new_public',password,publicProfile:true});assert.equal(s.authenticate(login.token),aid);
   assert.deepEqual(s.social.dashboard(aid).privacy,privacy(false,false,false));assert.deepEqual(s.social.leaderboard(null,{}).entries,[]);
   await assert.rejects(s.register({handle:'bad_choice',password,email:'bad_choice@example.invalid',publicProfile:'true'}),/visibility/);
+ }finally{s.close();}
+});
+
+test('head-to-head includes only shared completed games, handles reversed colors, draws, and privacy/block changes',async()=>{
+ const s=store();try{
+  const a=await verified(s,'alice'),b=await verified(s,'bob'),c=await verified(s,'carol');
+  const first=completed(s,a,b),second=completed(s,b,a,'blitz'),friendly=completed(s,a,b,'blitz3',true);completed(s,a,c);
+  const drawId=randomBytes(18).toString('base64url'),chess=new Chess();
+  s.begin({id:drawId,whiteId:b.id,blackId:a.id,format:'rapid',fen:chess.fen()});chess.move('e4');chess.move('e5');s.finish({id:drawId,moves:chess.history(),fen:chess.fen(),result:{winner:null,reason:'agreement'}});
+  const unavailable={available:false,players:null,stats:null,games:[],nextOffset:null};
+  assert.deepEqual(s.social.headToHead(a.id,{handle:'bob'}),unavailable);
+  s.social.setPrivacy(a.id,privacy(true,true,false));s.social.setPrivacy(b.id,privacy(true,false,false));
+  assert.deepEqual(s.social.headToHead(a.id,{handle:'bob'}),unavailable);
+  assert.deepEqual(s.social.headToHead(null,{handle:'alice',against:'bob'}),unavailable);
+  assert.deepEqual(s.social.headToHead(a.id,{handle:'missing'}),unavailable);
+  s.social.setPrivacy(b.id,privacy(true,true,false));s.social.setPrivacy(c.id,privacy(true,true,false));
+  const comparison=s.social.headToHead(a.id,{handle:'bob'});
+  assert.equal(comparison.available,true);assert.deepEqual(comparison.players,['bob','alice']);assert.deepEqual(comparison.stats,{played:4,wins:1,losses:2,draws:1});assert.deepEqual(new Set(comparison.games.map(g=>g.id)),new Set([first,second,friendly,drawId]));
+  assert.equal(JSON.stringify(comparison).includes('example.invalid'),false);assert.equal(JSON.stringify(comparison).includes(a.id),false);
+  const anonymous=s.social.headToHead(null,{handle:'alice',against:'bob'});assert.deepEqual(anonymous.stats,{played:4,wins:2,losses:1,draws:1});
+  // Only the chosen pair is counted; pagination doesn't affect totals.
+  assert.equal(s.social.headToHead(null,{handle:'alice',against:'bob',offset:20}).stats.played,4);
+  assert.deepEqual(s.social.headToHead(null,{handle:'alice'}),unavailable);
+  assert.deepEqual(s.social.headToHead(a.id,{handle:'alice'}),unavailable);
+  s.safety.block(c.id,b.id);assert.deepEqual(s.social.headToHead(c.id,{handle:'alice',against:'bob'}),unavailable);
+  s.safety.block(a.id,b.id);assert.deepEqual(s.social.headToHead(a.id,{handle:'bob'}),unavailable);
+  assert.equal(s.social.headToHead(null,{handle:'alice',against:'bob'}).available,true);
+  s.social.setPrivacy(b.id,privacy(false,false,false));assert.deepEqual(s.social.headToHead(null,{handle:'alice',against:'bob'}),unavailable);
+  assert.throws(()=>s.social.headToHead(null,{handle:'alice',against:'bob',offset:-1}),/Invalid page/);
  }finally{s.close();}
 });
