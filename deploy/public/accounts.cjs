@@ -39,6 +39,7 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
  CREATE INDEX IF NOT EXISTS verification_sends_time ON verification_sends(sent);
  CREATE INDEX IF NOT EXISTS verification_sends_recipient ON verification_sends(email,sent);
  `);
+ const safety=require('./moderation.cjs').moderation(db,{now});
  db.prepare('DELETE FROM verification_sends WHERE sent<=?').run(now()-60*MINUTE);
  // A process restart voids unfinished rated games. Never manufacture rating
  // changes from partial state. Their last durable move can still be reviewed.
@@ -145,7 +146,7 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
    const account=getUser(id);if(!account||account.verified_at===null)throw new LobbyError('Verify your email to access this account.',401);
    const rows=db.prepare('SELECT category,elo,played,wins,losses,draws FROM ratings WHERE account_id=?').all(id);
    const ratings=groups.map(g=>rows.find(r=>r.category===g)).filter(Boolean);
-   return {handle:account.handle,joinedAt:account.created,emailVerified:true,ratings};
+   return {handle:account.handle,joinedAt:account.created,emailVerified:true,ratings,blockedPlayers:safety.blocks(id),chatSuspended:safety.suspended(id)};
  }
  function begin(game){
    const {id,whiteId,blackId,format,fen}=game;
@@ -185,6 +186,6 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
    if(!row)throw new LobbyError('Game not found.',404);
    return {...viewRow(row,id),moves:JSON.parse(row.moves),fen:row.fen,white:row.white_handle,black:row.black_handle};
  }
- return {register,login,authenticate,authenticatePending,resend,verify,logout,getUser,profile,begin,checkpoint,finish,history,game,mailConfigured:!!sendVerificationMail,close:()=>db.close()};
+ return {register,login,authenticate,authenticatePending,resend,verify,logout,getUser,profile,begin,checkpoint,finish,history,game,safety,mailConfigured:!!sendVerificationMail,close:()=>db.close()};
 }
 module.exports={openAccounts,elo,groupOf};
