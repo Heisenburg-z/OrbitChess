@@ -14,6 +14,9 @@ function createMailer(config){
  return {verify:()=>transport.verify(),send:async(email,code)=>{
    const result=await transport.sendMail({from:{name:'OrbitChess',address:c.from},to:email,subject:'Verify your OrbitChess email',text:'Your OrbitChess verification code is '+code+'.\n\nIt expires in 15 minutes. If you did not request this code, ignore this email. Never share your code.\n\nOrbitChess · https://chess.devorbit.co.za'});
    if(!result.accepted?.length)throw Error('Recipient not accepted.');
+ },sendReset:async(email,code)=>{
+   const result=await transport.sendMail({from:{name:'OrbitChess',address:c.from},to:email,subject:'Reset your OrbitChess password',text:'Your OrbitChess password reset code is:\n\n'+code+'\n\nOpen https://chess.devorbit.co.za/account and select Forgot password to enter this code and choose a new password. The code expires in 15 minutes and can be used only once. Never share it. If this was not you, ignore this message.'});
+   if(!result.accepted?.length)throw Error('Recipient not accepted.');
  }};
 }
 function loadMailer(path=MAIL_FILE){

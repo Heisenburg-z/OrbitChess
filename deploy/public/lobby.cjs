@@ -43,7 +43,7 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
         const w=sessions.get(g.white), b=sessions.get(g.black);
         const wGone=!w||time-w.lastSeen>=disconnectMs;
         const bGone=!b||time-b.lastSeen>=disconnectMs;
-        if(g.startedAt===null){if(time-g.pairedAt>=readyMs)complete(g,'not-ready');}
+        if(g.startedAt===null){if(time-g.pairedAt>=(g.ranked?.friendly?Math.max(readyMs,60_000):readyMs))complete(g,'not-ready');}
         else if(wGone||bGone)complete(g,'disconnected',wGone&&bGone?null:wGone?'b':'w');
         else if(time-g.startedAt>=gameMs)complete(g,'time-limit');
       }
@@ -74,25 +74,42 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
           const [b]=candidates.splice(index,1),sb=sessions.get(b);
           if(!sa||!sb||sa.gameId||sb.gameId){queue.delete(a);queue.delete(b);continue;}
           if(registered&&sa.accountId===sb.accountId){queue.delete(b);continue;}
-          const id=randomBytes(18).toString('base64url'),[white,black]=chooseWhite()?[a,b]:[b,a];
-          const time=now(),control=FORMATS[format],chess=new Chess();
-          const wa=sessions.get(white),ba=sessions.get(black);
-          let ranked=null;
-          if(registered){
-            if(!control){queue.delete(a);queue.delete(b);continue;}
-            try{
-              ranked={whiteId:wa.accountId,blackId:ba.accountId,white:accounts.getUser(wa.accountId).handle,black:accounts.getUser(ba.accountId).handle};
-              accounts.begin({id,whiteId:ranked.whiteId,blackId:ranked.blackId,format,fen:chess.fen()});
-            }catch{break; /* storage unavailable: retain queue, never silently rate a guest game */}
-          }
-          queue.delete(a);queue.delete(b);
-          games.set(id,{id,white,black,format,chess,revision:0,pairedAt:time,ranked,saved:false,
-            startedAt:control?null:time,turnStartedAt:time,ready:new Set(),clock:control?{w:control.baseMs,b:control.baseMs,incrementMs:control.incrementMs}:null,
-            result:null,finishedAt:null,lastMove:null,drawOffer:null,chat:ranked?{version:0,messages:[],muted:new Set(),sent:{w:[],b:[]},counts:{w:0,b:0}}:null,premoves:{w:null,b:null},lastOffer:{w:-Infinity,b:-Infinity}});
-          sa.gameId=id;sb.gameId=id;
+          try{createPairedGame(a,b,format,false);}catch{break; /* preserve queue if storage unavailable */}
         }
       }
     }
+  }
+  function createPairedGame(a,b,format,friendly=false){
+    const sa=sessions.get(a),sb=sessions.get(b);
+    const id=randomBytes(18).toString('base64url'),[white,black]=chooseWhite()?[a,b]:[b,a];
+    const time=now(),control=FORMATS[format],chess=new Chess(),wa=sessions.get(white),ba=sessions.get(black);
+    let ranked=null;
+    if(sa.accountId){
+      if(!control||!sb.accountId)throw new LobbyError('Choose a timed format.');
+      ranked={whiteId:wa.accountId,blackId:ba.accountId,white:accounts.getUser(wa.accountId).handle,black:accounts.getUser(ba.accountId).handle,friendly};
+      accounts.begin({id,whiteId:ranked.whiteId,blackId:ranked.blackId,format,fen:chess.fen(),friendly});
+    }
+    queue.delete(a);queue.delete(b);
+    games.set(id,{id,white,black,format,chess,revision:0,pairedAt:time,ranked,saved:false,
+      startedAt:control?null:time,turnStartedAt:time,ready:new Set(),clock:control?{w:control.baseMs,b:control.baseMs,incrementMs:control.incrementMs}:null,
+      result:null,finishedAt:null,lastMove:null,drawOffer:null,chat:ranked?{version:0,messages:[],muted:new Set(),sent:{w:[],b:[]},counts:{w:0,b:0}}:null,premoves:{w:null,b:null},lastOffer:{w:-Infinity,b:-Infinity}});
+    sa.gameId=id;sb.gameId=id;return id;
+  }
+  function friendGame(from,to,format){
+    sweep();
+    const a=accountSessions.get(from),b=accountSessions.get(to),sa=sessions.get(a),sb=sessions.get(b);
+    if(!sa||!sb||from===to||!FORMATS[format]||accounts.safety.incompatible(from,to)||!accounts.social?.sessionLive(from,a)||!accounts.social?.sessionLive(to,b))throw new LobbyError('Your friend is unavailable. Send a new challenge.',409);
+    for(const s of [sa,sb]){
+      const active=s.gameId&&games.get(s.gameId);
+      if(active&&!active.result)throw new LobbyError('A player is already in a game.',409);
+    }
+    if(games.size>=maxRooms)throw new LobbyError('Game lobby is full. Try again shortly.',503);
+    return createPairedGame(a,b,format,true);
+  }
+  function getFriendGame(id){
+    sweep();
+    const session=sessions.get(accountSessions.get(id)),g=session?.gameId&&games.get(session.gameId);
+    return g?.ranked?.friendly&&!g.result?{id:g.id,format:g.format}:null;
   }
   function auth(token){
     if(typeof token!=='string'||!tokenPattern.test(token))throw new LobbyError('Session expired. Start a new game.',401);
@@ -108,7 +125,7 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
   function view(id,s){
     const g=s.gameId?games.get(s.gameId):null, side=g&&color(g,id);
     if(g&&side){settleClock(g,now());persistResult(g);return {state:'game',game:{id:g.id,color:side,fen:g.chess.fen(),turn:g.chess.turn(),revision:g.revision,moves:g.chess.history(),lastMove:g.lastMove,result:g.result,format:g.format,
-      ready:g.startedAt!==null||g.ready.has(side),clock:g.clock?{...g.clock,running:g.startedAt!==null&&!g.result}:null,drawOffer:g.drawOffer,premove:g.premoves[side],...(g.ranked?{ranked:true,whiteName:g.ranked.white,blackName:g.ranked.black,saved:g.saved,chat:chatView(g,side)}:{} )}};}
+      ready:g.startedAt!==null||g.ready.has(side),clock:g.clock?{...g.clock,running:g.startedAt!==null&&!g.result}:null,drawOffer:g.drawOffer,premove:g.premoves[side],...(g.ranked?{ranked:true,...(g.ranked.friendly?{friendly:true}:{}),whiteName:g.ranked.white,blackName:g.ranked.black,saved:g.saved,chat:chatView(g,side)}:{} )}};}
     if(queue.has(id))return {state:'waiting',format:queue.get(id).format};
     return {state:'idle'};
   }
@@ -131,7 +148,7 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
       if(typeof body.muted!=='boolean')throw new LobbyError('Invalid mute setting.');
       if(body.muted)g.chat.muted.add(side);else g.chat.muted.delete(side);
     }else if(body.action==='block'){
-      accounts.safety.block(me,opponent);g.chat.muted.add(side);
+      accounts.safety.block(me,opponent);accounts.social?.removeConnections(me,opponent);g.chat.muted.add(side);
     }else if(body.action==='report'){
       const evidence=g.chat.messages.filter(m=>m.by===other(side)).slice(-20).map(({text,id})=>({text,id}));
       accounts.safety.report(g.id,me,opponent,body.reason,evidence);
@@ -296,6 +313,6 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
     return view(id,s);
   }
   function resign(token){sweep();const {id,s}=auth(token);const g=gameFor(id,s);settleClock(g,now());if(!g.result)complete(g,'resigned',other(color(g,id)));return view(id,s);}
-  return {createSession,attachAccount,signOutAccount,accountOf,status,join,cancel,ready,move,premove,draw,resign,chat,sweep,hasSession:token=>tokenPattern.test(token)&&sessions.has(keyOf(token))};
+  return {friendGame,getFriendGame,createSession,attachAccount,signOutAccount,accountOf,status,join,cancel,ready,move,premove,draw,resign,chat,sweep,hasSession:token=>tokenPattern.test(token)&&sessions.has(keyOf(token))};
 }
 module.exports={createLobby,LobbyError,tokenPattern,keyOf,FORMATS};

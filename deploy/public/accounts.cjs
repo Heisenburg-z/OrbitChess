@@ -17,7 +17,7 @@ function normalizeEmail(email){if(typeof email!=='string')throw new LobbyError('
 function maskedEmail(email){if(!email)return null;const [local,domain]=email.split('@');return local.slice(0,1)+'***@'+domain;}
 /** Server-derived zero-sum provisional Elo; only rated completed registered games. */
 function elo(white,black,result){const score=result==='w'?1:result==='b'?0:.5;const expected=1/(1+10**((black-white)/400));const delta=Math.round(32*(score-expected));return {white:white+delta,black:black-delta};}
-function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMail=null,verificationKey=randomBytes(32)}={}){
+function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMail=null,sendResetMail=null,google=null,verificationKey=randomBytes(32)}={}){
  const db=new DatabaseSync(filename);
  db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
  CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, handle TEXT NOT NULL UNIQUE COLLATE NOCASE, salt BLOB NOT NULL, password BLOB NOT NULL, created INTEGER NOT NULL);
@@ -32,6 +32,7 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
  const columns=table=>db.prepare('PRAGMA table_info('+table+')').all().map(c=>c.name);
  if(!columns('accounts').includes('email'))db.exec('ALTER TABLE accounts ADD COLUMN email TEXT');
  if(!columns('accounts').includes('verified_at'))db.exec('ALTER TABLE accounts ADD COLUMN verified_at INTEGER');
+ if(!columns('games').includes('friendly'))db.exec("ALTER TABLE games ADD COLUMN friendly INTEGER NOT NULL DEFAULT 0");
  if(!columns('tokens').includes('scope'))db.exec("ALTER TABLE tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'player'");
  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS verified_email ON accounts(email) WHERE verified_at IS NOT NULL;
  CREATE TABLE IF NOT EXISTS verification(account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,email TEXT NOT NULL,salt BLOB NOT NULL,proof BLOB NOT NULL,expires INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0);
@@ -62,6 +63,7 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
  function issue(accountId,scope='player'){
    const time=now();db.prepare('DELETE FROM tokens WHERE expires<=?').run(time);
    db.prepare('DELETE FROM tokens WHERE account_id=?').run(accountId);
+   social?.forget(accountId);
    const token=randomBytes(32).toString('base64url');db.prepare('INSERT INTO tokens(token_hash,account_id,expires,scope) VALUES(?,?,?,?)').run(digest(token),accountId,time+(scope==='verify'?30*MINUTE:7*DAY),scope);
    return {token};
  }
@@ -109,7 +111,12 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
    const {handle,password}=validCredentials(body,false),row=db.prepare('SELECT id,salt,password,verified_at FROM accounts WHERE handle=?').get(handle);
    const proof=await hash(password,row?Buffer.from(row.salt):dummySalt);
    if(!row||!timingSafeEqual(Buffer.from(row.password),proof))throw new LobbyError('Invalid username or password.',401);
-   return transaction(()=>db.prepare('SELECT verified_at FROM accounts WHERE id=?').get(row.id).verified_at===null?pendingReply(row.id,issue(row.id,'verify').token):({...issue(row.id),profile:profile(row.id)}));
+   return transaction(()=>{
+     // Password may have been reset while the asynchronous hash was running.
+     const current=db.prepare('SELECT verified_at,password FROM accounts WHERE id=?').get(row.id);
+     if(!current||!timingSafeEqual(Buffer.from(current.password),proof))throw new LobbyError('Invalid username or password.',401);
+     return current.verified_at===null?pendingReply(row.id,issue(row.id,'verify').token):({...issue(row.id),profile:profile(row.id)});
+   });
  }
  function authenticate(token){
    if(typeof token!=='string'||!tokenPattern.test(token))return null;
@@ -142,16 +149,17 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
  }
  function logout(token){if(tokenPattern.test(token))db.prepare('DELETE FROM tokens WHERE token_hash=?').run(digest(token));}
  function getUser(id){return db.prepare('SELECT id,handle,created,verified_at FROM accounts WHERE id=?').get(id);}
+ const authSecurity=require('./account-security.cjs').accountSecurity({db,now,hash,transaction,issue,profile,normalizeEmail,validateCredentials:validCredentials,maxAccounts,sendResetMail,google,onRevoke:id=>social?.forget(id)});
  function profile(id){
    const account=getUser(id);if(!account||account.verified_at===null)throw new LobbyError('Verify your email to access this account.',401);
    const rows=db.prepare('SELECT category,elo,played,wins,losses,draws FROM ratings WHERE account_id=?').all(id);
    const ratings=groups.map(g=>rows.find(r=>r.category===g)).filter(Boolean);
-   return {handle:account.handle,joinedAt:account.created,emailVerified:true,ratings,blockedPlayers:safety.blocks(id),chatSuspended:safety.suspended(id)};
+   return {handle:account.handle,joinedAt:account.created,emailVerified:true,googleLinked:authSecurity.googleLinked(id),ratings,blockedPlayers:safety.blocks(id),chatSuspended:safety.suspended(id)};
  }
  function begin(game){
-   const {id,whiteId,blackId,format,fen}=game;
+   const {id,whiteId,blackId,format,fen,friendly=false}=game;
    if(!groups.includes(groupOf(format))||whiteId===blackId)throw new Error('Invalid rated match.');
-   db.prepare("INSERT INTO games(id,white_id,black_id,format,status,started,fen) VALUES(?,?,?,?,'active',?,?)").run(id,whiteId,blackId,format,now(),fen);
+   db.prepare("INSERT INTO games(id,white_id,black_id,format,status,started,fen,friendly) VALUES(?,?,?,?,'active',?,?,?)").run(id,whiteId,blackId,format,now(),fen,+friendly);
  }
  function checkpoint(game){db.prepare("UPDATE games SET moves=?,fen=? WHERE id=? AND status='active'").run(JSON.stringify(game.moves),game.fen,game.id);}
  function finish(game){
@@ -159,7 +167,7 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
      const row=db.prepare('SELECT * FROM games WHERE id=?').get(game.id);
      if(!row||row.status!=='active')return;
      const {winner,reason}=game.result;
-     const counted=game.moves.length>=2&&!['not-ready','time-limit','move-limit'].includes(reason)&&!(reason==='disconnected'&&winner===null);
+     const counted=!row.friendly&&game.moves.length>=2&&!['not-ready','time-limit','move-limit'].includes(reason)&&!(reason==='disconnected'&&winner===null);
      let w0=null,w1=null,b0=null,b1=null;
      if(counted){
        const category=groupOf(row.format),get=db.prepare('SELECT elo FROM ratings WHERE account_id=? AND category=?');
@@ -174,7 +182,7 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
  }
  function viewRow(row,id){
    const white=row.white_id===id,before=white?row.white_before:row.black_before,after=white?row.white_after:row.black_after;
-   return {id:row.id,format:row.format,status:row.status,startedAt:row.started,endedAt:row.ended,opponent:white?row.black_handle:row.white_handle,color:white?'w':'b',winner:row.winner,reason:row.reason,plies:JSON.parse(row.moves).length,ratingBefore:before,ratingAfter:after,ratingChange:before===null?null:after-before};
+   return {id:row.id,format:row.format,status:row.status,friendly:!!row.friendly,startedAt:row.started,endedAt:row.ended,opponent:white?row.black_handle:row.white_handle,color:white?'w':'b',winner:row.winner,reason:row.reason,plies:JSON.parse(row.moves).length,ratingBefore:before,ratingAfter:after,ratingChange:before===null?null:after-before};
  }
  const select='SELECT g.*,w.handle AS white_handle,b.handle AS black_handle FROM games g JOIN accounts w ON w.id=g.white_id JOIN accounts b ON b.id=g.black_id';
  function history(id,offset=0){if(!Number.isInteger(offset)||offset<0||offset>10000)throw new LobbyError('Invalid page.');
@@ -186,6 +194,7 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
    if(!row)throw new LobbyError('Game not found.',404);
    return {...viewRow(row,id),moves:JSON.parse(row.moves),fen:row.fen,white:row.white_handle,black:row.black_handle};
  }
- return {register,login,authenticate,authenticatePending,resend,verify,logout,getUser,profile,begin,checkpoint,finish,history,game,safety,mailConfigured:!!sendVerificationMail,close:()=>db.close()};
+ const social=require('./social.cjs').openSocial(db,{now,safety,profile,history,game});
+ return {social,register,login,authenticate,authenticatePending,resend,verify,logout,getUser,profile,begin,checkpoint,finish,history,game,safety,authSecurity,mailConfigured:!!sendVerificationMail,close:()=>db.close()};
 }
 module.exports={openAccounts,elo,groupOf};
