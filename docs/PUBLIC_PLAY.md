@@ -106,7 +106,10 @@ and maintained evaluation at adequate depth; it is not guaranteed or a clone of
 any proprietary scoring method. No analysis is persisted after leaving the game. Download PGN directly from
 the result screen to save the original moves and result before leaving. In review,
 Up goes to the first position, Down to the last, Left/Right step through actual
-played moves. Explore alternative moves from any nonterminal position; play
+played moves. Review arrows show the previous played move in its grade color and
+a legal engine suggestion for the currently displayed position in dashed mint.
+Toggle review arrows independently of amber manual right-drag annotations. Engine
+suggestions are never shown during unfinished games. Explore alternative moves from any nonterminal position; play
 either side, optionally ask the local Stockfish worker to play its best move,
 undo or reset the hypothetical line. The original game and PGN never change.
 Source, matching NNUE and GPL license are served

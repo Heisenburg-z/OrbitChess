@@ -1,8 +1,10 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Chess} from 'chess.js';
 import type {Game} from './publicClient';
-import {replay,parseInfo,formatEval,expectedWhite,estimateGame,terminalEvaluation,toSan,classifyMove,gradeClass,type Evaluation,type ReviewData,type MoveGrade} from './reviewModel';
+import {replay,parseInfo,formatEval,expectedWhite,estimateGame,terminalEvaluation,toSan,classifyMove,type Evaluation,type ReviewData,type MoveGrade} from './reviewModel';
 export {replay} from './reviewModel';
+import {MoveGradeBadge} from './MoveGradeBadge';
+import {gradeVisual} from './reviewPresentation';
 
 export function exportPgn(game:Game){
   const chess=replay(game.moves,game.moves.length),result=game.result&&(['server-restart','not-ready','time-limit','move-limit'].includes(game.result.reason)||game.result.reason==='disconnected'&&game.result.winner===null)?'*':game.result?.winner==='w'?'1-0':game.result?.winner==='b'?'0-1':game.result?'1/2-1/2':'*';
@@ -91,7 +93,7 @@ export function AnalysisPanel({game,ply,onPly,data,onData}:{game:Game;ply:number
    <h2>Game review</h2><p>Stockfish 19 Lite runs locally. Full-game review grades moves using approximate evaluation changes, with an independent, transparent grading scale.</p>
    <div className="analysis-buttons"><button className="orbit-cta orbit-cta--primary" disabled={busy||done===total} onClick={()=>analyze(true)}>{done===total?'Game analyzed':done?'Continue review':'Analyze full game'}</button>{busy&&<button className="orbit-cta" onClick={()=>{stop();setStatus('idle');}}>Stop</button>}</div>
    <div className="review-progress"><progress value={done} max={total} aria-label="Positions analyzed"/><small>{busy?(status==='loading'?'Loading Stockfish…':progress):done+' / '+total+' positions analyzed'}</small></div>
-   {grade&&<div className="review-explanation"><strong className={'grade '+gradeClass(grade.grade)}>{grade.symbol} {game.moves[ply-1]} · {grade.grade}</strong><p>{grade.explanation}{grade.best&&grade.grade!=='Best'&&grade.grade!=='Brilliant candidate'?' Engine preferred '+grade.best+'.':''}</p><small>Estimated advantage lost: {Math.round(grade.loss*100)} percentage points</small></div>}
+   {grade&&<div className={'review-spotlight '+gradeVisual[grade.grade].tone}><MoveGradeBadge grade={grade.grade} size="hero"/><div className="review-spotlight-heading"><small>Move {Math.ceil(ply/2)} · {ply%2?'White':'Black'}</small><strong>{grade.grade} · {game.moves[ply-1]}</strong></div><p>{grade.explanation}{grade.best&&grade.grade!=='Best'&&grade.grade!=='Brilliant candidate'?' Engine preferred '+grade.best+'.':''}</p><small>Estimated advantage lost: {Math.round(grade.loss*100)} percentage points</small></div>}
    <div className="analysis-score" aria-live="polite"><span>{evaluation?formatEval(evaluation):'—'}</span><div><strong>{evaluation?.best?'Best move: '+evaluation.best:chess.isGameOver()?'Final position':'Local evaluation'}</strong><small>{evaluation?(evaluation.depth?'White perspective · depth '+evaluation.depth:'Exact terminal result'):'Position not analyzed yet'}</small></div></div>
    {evaluation?.pv?.length?<p className="review-line">Suggested line: {evaluation.pv.slice(0,6).join(' ')}</p>:null}
    {!!keyMoves.length&&<div className="analysis-buttons"><button className="orbit-cta" disabled={!keyMoves.some(i=>i<ply)} onClick={()=>onPly(keyMoves.filter(i=>i<ply).slice(-1)[0]!)}>Previous key move</button><button className="orbit-cta" disabled={!keyMoves.some(i=>i>ply)} onClick={()=>onPly(keyMoves.find(i=>i>ply)!)}>Next key move</button></div>}
@@ -112,7 +114,7 @@ export function AnalysisPanel({game,ply,onPly,data,onData}:{game:Game;ply:number
        <p>These are OrbitChess estimates, not official Elo or a calibrated player-strength measure. Stockfish’s white-perspective evaluation is mapped to estimated winning chances. Accuracy is the average of 100 × exp(−3 × estimated chance lost) for each player’s analyzed moves. The illustrative performance rating maps that average to 400–2800 using a fourth-power curve, rounded to the nearest 50. It is shown only for a fully reviewed side with at least five moves. Forced moves, game length and engine depth can strongly affect these values; they are not directly comparable with Chess.com or Lichess accuracy or ratings and do not change account Elo.</p>
      </details>
    </section>
-   {Object.keys(data.grades).length>0&&<div className="review-counts"><div className="review-count-head"><span>Move quality</span><span>White</span><span>Black</span></div>{labels.map(label=><div key={label}><span className={'grade '+gradeClass(label)}>{label}</span><strong>{counts(1,label)}</strong><strong>{counts(0,label)}</strong></div>)}</div>}
+   {Object.keys(data.grades).length>0&&<div className="review-counts"><div className="review-count-head"><span>Move quality</span><span>White</span><span>Black</span></div>{labels.map(label=><div key={label}><span className="review-grade-label"><MoveGradeBadge grade={label} size="count"/><span>{label}</span></span><strong>{counts(1,label)}</strong><strong>{counts(0,label)}</strong></div>)}</div>}
    {error&&<p role="alert">{error}</p>}
    <div className="analysis-buttons"><button className="orbit-cta" disabled={busy||chess.isGameOver()} onClick={()=>analyze(false)}>Analyze position deeper</button></div>
    <small>Move grades are estimates at limited depth. Brilliant candidates flag promising material sacrifices, not a guaranteed tactical judgment.</small>

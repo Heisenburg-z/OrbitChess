@@ -68,8 +68,9 @@ and an incorrect/expired code is rejected.
 ## Stockfish practice bots
 
 Visit **Practice bots** from the home or account screen at
-https://chess.devorbit.co.za/bots. Choose your color and Beginner, Easy,
-Intermediate, Advanced or Expert. These use Stockfish 19 Lite Skill Level
+https://chess.devorbit.co.za/bots. Choose a fictional character and your color:
+Pip (Beginner), Nova (Easy), Rooko (Intermediate), Vex (Advanced) or Orbit Prime
+(Expert). These use the unchanged Stockfish 19 Lite Skill Level
 0, 5, 10, 15 and 20 respectively with bounded per-move search. These are
 relative difficulty presets, not guaranteed Elo ratings. Click/tap or drag to
 move, choose promotions, and resign/restart or download the original PGN.
