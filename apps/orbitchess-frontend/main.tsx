@@ -16,7 +16,8 @@ import { normalizePrivateAddress } from '@app/modules/LocalAccess/origin';
 import { BotGame } from './public/BotGame';
 import { AccountPage } from './public/AccountPage';
 import { PublicGame } from './public/PublicGame';
-import { checkPublicHealth, publicApi, parseFormat, timeFormats, type TimeFormat } from './public/publicClient';
+import { HomeLobby } from './public/HomeLobby';
+import { checkPublicHealth, publicApi, parseFormat, type TimeFormat } from './public/publicClient';
 
 const key = 'orbit-private-backend';
 const meetupParams = {activity:'meetup'} as const;
@@ -35,9 +36,9 @@ function App() {
   const [verified, setVerified] = useState(false);
   const [fallback, setFallback] = useState('');
   const pending = useRef(false);
-  const [publicReady,setPublicReady]=useState(false);
+  const [publicReady,setPublicReady]=useState<boolean|null>(null);
   const [timeFormat,setTimeFormat]=useState<TimeFormat>('rapid');
-  useEffect(()=>{if(!publicApi||path!=='/')return;let active=true;const check=()=>void checkPublicHealth(timeFormat).then(ok=>{if(active)setPublicReady(ok)});check();const timer=setInterval(check,30000);return()=>{active=false;clearInterval(timer);};},[path,timeFormat]);
+  useEffect(()=>{if(!publicApi||path!=='/')return;let active=true;setPublicReady(null);const check=()=>void checkPublicHealth(timeFormat).then(ok=>{if(active)setPublicReady(ok)});check();const timer=setInterval(check,30000);return()=>{active=false;clearInterval(timer);};},[path,timeFormat]);
   async function connect(e: React.FormEvent) {
     e.preventDefault();
     if (pending.current) return;
@@ -83,22 +84,16 @@ function App() {
        <JoinOrCreateRoom mode="create" activityParams={meetupParams} />}
     </MovexProvider>;
   }
-  return <div className="orbit-home-shell flex flex-col min-h-full">
-    <Header showOnboarding />
-    <MainHomeSection hostedAccess={
-      <div className="orbit-home__actions hosted-access">
-        <p className="hosted-status" role="status">{backend ? (verified ? 'Private server reached. Ready to connect to a game.' : 'Private tester mode') : publicApi ? (publicReady?'Online chess is ready. Choose your time format.':'Timed chess server is offline or updating.') : 'Public multiplayer is in preparation.'}</p>
-        {path !== '/' && !backend && <p className="orbit-home__note">Configure your authorized private server to open a room.</p>}
-        {path==='/'&&publicApi&&<><div className="public-formats" role="group" aria-label="Time format">{(Object.entries(timeFormats) as [TimeFormat,(typeof timeFormats)[TimeFormat]][]).map(([id,format])=><button key={id} type="button" aria-pressed={timeFormat===id} onClick={()=>setTimeFormat(id)}><strong>{format.label}</strong><span>{format.time}</span></button>)}</div><div className="public-home-action"><Link className="orbit-cta orbit-cta--primary" href={'/play?format='+timeFormat}>Play online</Link><span className="public-home-label">Timed casual chess · no sign-in</span></div><div className="account-home-links"><Link className="orbit-cta account-home-ranked" href="/account"><strong>Ranked chess</strong><small>Sign in · Elo · saved games</small></Link><Link className="orbit-cta account-home-ranked" href="/bots"><strong>Practice bots</strong><small>Stockfish · 5 levels · unrated</small></Link><div className="account-home-social"><strong>Social chess</strong><small>Camera + mic + chat · planned</small></div></div></>}
-        {backend ? <div>
-          <Link className="orbit-cta orbit-cta--primary" href="/room/find">Connect</Link>
-          <Link className="orbit-cta" href="/room/new?activity=meetup&star=1">Private match</Link>
-          <button type="button" className="orbit-cta" onClick={clear}>Disconnect server</button>
-        </div> : <div>
-          <button type="button" className={publicApi?"orbit-cta":"orbit-cta orbit-cta--primary"} onClick={() => { if (!checking) setOpen(v => !v); }} disabled={checking} aria-expanded={open}>Private tester access</button>
-          <a className="orbit-cta" href="https://github.com/Heisenburg-z/OrbitChess">Explore the project</a>
-        </div>}
-        {open && !backend && <form onSubmit={connect} className="hosted-form" noValidate>
+  const privateTools=<>
+    {backend ? <>
+      <p className="hosted-status" role="status">{verified?'Private server reached. Ready to connect to a game.':'Private tester mode'}</p>
+      <div className="lobby-private-actions">
+        <Link className="orbit-cta orbit-cta--primary" href="/room/find">Connect</Link>
+        <Link className="orbit-cta" href="/room/new?activity=meetup&star=1">Private match</Link>
+        <button type="button" className="orbit-cta" onClick={clear}>Disconnect server</button>
+      </div>
+    </>:null}
+    {!backend && <form onSubmit={connect} className="hosted-form" noValidate>
           <label htmlFor="server-address">Your private HTTPS server address</label>
           <input id="server-address" type="text" inputMode="url" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} placeholder="https://device.tailnet.ts.net:8443" value={draft} onChange={e => { setDraft(e.target.value); setError(''); setFallback(''); }} disabled={checking} aria-invalid={!!error} aria-describedby="private-server-hint private-server-feedback" />
           <p id="private-server-hint">Connect Tailscale first. The address stays in this browser session; the public site does not proxy your local server.</p>
@@ -109,6 +104,18 @@ function App() {
             {fallback && <a href={fallback} target="_blank" rel="noreferrer">Open your private server directly ↗</a>}
           </div>
         </form>}
+  </>;
+  if(path==='/')return <HomeLobby format={timeFormat} onFormat={setTimeFormat} publicAvailable={!!publicApi} publicReady={publicReady} privateOpen={open} onPrivateToggle={setOpen} privateTools={privateTools}/>;
+  // Preserve the legacy private-room entry flow for direct room URLs.
+  return <div className="orbit-home-shell flex flex-col min-h-full">
+    <Header showOnboarding />
+    <MainHomeSection hostedAccess={
+      <div className="orbit-home__actions hosted-access">
+        {!backend&&<><p className="hosted-status" role="status">Configure your authorized private server to open a room.</p>
+          <button type="button" className="orbit-cta orbit-cta--primary" onClick={()=>setOpen(v=>!v)} disabled={checking} aria-expanded={open}>Private tester access</button>
+          <Link className="orbit-cta" href="/">Return to lobby</Link>
+        </>}
+        {(backend||open)&&privateTools}
       </div>
     } />
     <Footer />
