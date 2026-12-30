@@ -33,7 +33,7 @@ export function PublicGame({requestedFormat='rapid',mode='guest',archiveId,publi
   const ranked=mode==='ranked',backPath=publicArchive?'/players':attachChallenge?'/dashboard':ranked?'/account':'/';
   const [state,setState]=useState<State>({state:'idle'}),[phase,setPhase]=useState<'starting'|'ready'|'failed'>('starting');
   const [error,setError]=useState(''),[online,setOnline]=useState(false),[busy,setBusy]=useState(false);
-  const [selected,setSelected]=useState<ChessSquare|null>(null),[promotion,setPromotion]=useState<{from:ChessSquare;to:ChessSquare;queued?:{gameId:string;ply:number;revision:number};local?:boolean}|null>(null);
+  const [selected,setSelected]=useState<ChessSquare|null>(null),[promotion,setPromotion]=useState<{from:ChessSquare;to:ChessSquare;queued?:{gameId:string;ply:number;revision:number};observed?:{gameId:string;revision:number};local?:boolean}|null>(null);
   const [reviewPly,setReviewPly]=useState<number|null>(null),[clockTick,setClockTick]=useState(0);
   const [reviewData,setReviewData]=useState<ReviewData>(emptyReview);
   const [exploring,setExploring]=useState(false),[branch,setBranch]=useState<string[]>([]);
@@ -93,10 +93,21 @@ export function PublicGame({requestedFormat='rapid',mode='guest',archiveId,publi
     let stopped=false;
     async function poll(){
       if(stopped)return;
-      if(!running.current&&token.current&&(latest.current.state==='waiting'||latest.current.state==='game'&&!latest.current.game.result)){
+      if(!running.current&&token.current&&(latest.current.state==='waiting'||latest.current.state==='game'&&(!latest.current.game.result||latest.current.game.ranked&&!latest.current.game.saved))){
         const generation=epoch.current;
-        try{const current=latest.current;const next=await command(current.state==='game'&&current.game.clock&&!current.game.ready&&!current.game.result?'ready':'status',token.current);if(!stopped&&generation===epoch.current){apply(next);setError('');}}
-        catch(e){if(!stopped&&generation===epoch.current)report(e);}
+        const current=latest.current;
+        const ready=current.state==='game'&&current.game.clock&&!current.game.ready&&!current.game.result;
+        try{
+          const next=ready&&current.state==='game'?await command('ready',token.current,{gameId:current.game.id}):await command('status',token.current);
+          if(!stopped&&generation===epoch.current){apply(next);setError('');}
+        }catch(e){
+          // A different tab may have entered a new room. Resync via status,
+          // never retry the ready command against another game's identity.
+          if(ready&&e instanceof PublicError&&e.status===409&&!stopped&&generation===epoch.current){
+            try{const latestState=await command('status',token.current);if(!stopped&&generation===epoch.current){apply(latestState);setError('');}}
+            catch(error){if(!stopped&&generation===epoch.current)report(error);}
+          }else if(!stopped&&generation===epoch.current)report(e);
+        }
       }
       if(!stopped){const current=latest.current;pollTimer.current=setTimeout(poll,current.state==='game'&&!current.game.result&&current.game.turn!==current.game.color?750:1500);}
     }
@@ -112,7 +123,17 @@ export function PublicGame({requestedFormat='rapid',mode='guest',archiveId,publi
         apply(result);setSelected(null);setPromotion(null);if(action==='join')setReviewPly(null);
         if(action==='cancel'&&result.state==='idle')router.push(backPath);
       }
-    }catch(e){if(mounted.current&&generation===epoch.current){report(e);setSelected(null);setPromotion(null);}}
+    }catch(e){
+      if(mounted.current&&generation===epoch.current){
+        report(e);setSelected(null);setPromotion(null);
+        if(e instanceof PublicError&&e.status===409){
+          // Refresh after a rejected command, but never replay a move,
+          // resignation or draw action automatically.
+          try{const latestState=await command('status',token.current);if(mounted.current&&generation===epoch.current)apply(latestState);}
+          catch(error){if(mounted.current&&generation===epoch.current)report(error);}
+        }
+      }
+    }
     finally{running.current=false;if(mounted.current){setBusy(false);setPendingPremove(null);}}
   }
   const game=state.state==='game'?state.game:null;
@@ -122,7 +143,7 @@ export function PublicGame({requestedFormat='rapid',mode='guest',archiveId,publi
   const legal=useMemo(()=>selected&&position?position.moves({square:selected,verbose:true}):[],[position,selected]);
   const replayedMoves=review&&position?position.history({verbose:true}):[];
   const lastMove=review?replayedMoves[replayedMoves.length-1]??null:game?.lastMove;
-  useEffect(()=>{setSelected(null);setPromotion(null);setReviewPly(archiveId&&game?game.moves.length:null);setReviewData(emptyReview());setBranch([]);setExploring(false);setVariationEval(undefined);setMarks([]);setPreviewMark(null);},[game?.id]);
+  useEffect(()=>{pointerStart.current=null;setSelected(null);setPromotion(null);setReviewPly(archiveId&&game?game.moves.length:null);setReviewData(emptyReview());setBranch([]);setExploring(false);setVariationEval(undefined);setMarks([]);setPreviewMark(null);},[game?.id]);
   useEffect(()=>{
     if(!game||game.result){setSelected(null);setPromotion(null);return;}
     // Polling or a draw offer must not erase a user's in-progress drag/click.
@@ -176,9 +197,9 @@ export function PublicGame({requestedFormat='rapid',mode='guest',archiveId,publi
     }
     const moves=position.moves({square:from,verbose:true}).filter(m=>m.to===to);
     if(!moves.length){setSelected(null);return;}
-    if(moves.some(m=>m.promotion)){setPromotion({from,to,local:review});return;}
+    if(moves.some(m=>m.promotion)){setPromotion({from,to,local:review,observed:{gameId:game.id,revision:game.revision}});return;}
     if(review){addVariation(from,to);return;}
-    void act('move',{from,to,revision:game.revision});
+    void act('move',{gameId:game.id,from,to,revision:game.revision});
   }
   function click(square:ChessSquare){
     if(suppressClick.current||!canSelect||!position||!game)return;
@@ -216,10 +237,11 @@ export function PublicGame({requestedFormat='rapid',mode='guest',archiveId,publi
     if(!promotion||!game||busy)return;
     if(promotion.local){addVariation(promotion.from,promotion.to,piece);return;}
     if(promotion.queued){queuePremove(promotion.from,promotion.to,promotion.queued,piece);return;}
-    void act('move',{from:promotion.from,to:promotion.to,promotion:piece,revision:game.revision});
+    if(!promotion.observed||promotion.observed.gameId!==game.id){setPromotion(null);return;}
+    void act('move',{...promotion.observed,from:promotion.from,to:promotion.to,promotion:piece});
   }
   function quit(){
-    if(game&&!game.result){if(window.confirm('Resign this game?'))void act('resign');}
+    if(game&&!game.result){if(window.confirm('Resign this game?'))void act('resign',{gameId:game.id});}
     else if(state.state==='waiting')void act('cancel');
     else router.push(backPath);
   }
@@ -250,9 +272,9 @@ export function PublicGame({requestedFormat='rapid',mode='guest',archiveId,publi
           {!game.result&&<div className="public-actions">
             {displayedPremove&&<button className="orbit-cta premove-cancel" onClick={()=>void act('premove',{action:'cancel',gameId:game.id})} disabled={busy}>{pendingPremove?'Queuing…':'Cancel '+displayedPremove.from+'–'+displayedPremove.to}</button>}
             <button className="orbit-cta public-resign" onClick={quit} disabled={busy}>⚑ Resign</button>
-            <button className="orbit-cta" onClick={()=>void act('draw',{action:'offer'})} disabled={busy||!active||!online||!!game.drawOffer}>½ Offer draw</button>
+            <button className="orbit-cta" onClick={()=>void act('draw',{gameId:game.id,action:'offer'})} disabled={busy||!active||!online||!!game.drawOffer}>½ Offer draw</button>
           </div>}
-          {!game.result&&game.drawOffer&&<div className="public-draw-offer" role="status">{game.drawOffer.by===game.color?<><span>Draw offered. Waiting for opponent.</span><button className="orbit-cta" disabled={busy} onClick={()=>void act('draw',{action:'withdraw',offerRevision:game.drawOffer!.revision})}>Withdraw</button></>:<><span>Opponent offers a draw.</span><button className="orbit-cta orbit-cta--primary" disabled={busy} onClick={()=>void act('draw',{action:'accept',offerRevision:game.drawOffer!.revision})}>Accept draw</button><button className="orbit-cta" disabled={busy} onClick={()=>void act('draw',{action:'decline',offerRevision:game.drawOffer!.revision})}>Decline</button></>}</div>}
+          {!game.result&&game.drawOffer&&<div className="public-draw-offer" role="status">{game.drawOffer.by===game.color?<><span>Draw offered. Waiting for opponent.</span><button className="orbit-cta" disabled={busy} onClick={()=>void act('draw',{gameId:game.id,action:'withdraw',offerRevision:game.drawOffer!.revision})}>Withdraw</button></>:<><span>Opponent offers a draw.</span><button className="orbit-cta orbit-cta--primary" disabled={busy} onClick={()=>void act('draw',{gameId:game.id,action:'accept',offerRevision:game.drawOffer!.revision})}>Accept draw</button><button className="orbit-cta" disabled={busy} onClick={()=>void act('draw',{gameId:game.id,action:'decline',offerRevision:game.drawOffer!.revision})}>Decline</button></>}</div>}
           {review&&<div className="analysis-nav board-review-nav"><button aria-label="First position" onClick={()=>navigateReview(0)} disabled={reviewPly===0}>|‹</button><button aria-label="Previous position" onClick={()=>navigateReview(Math.max(0,reviewPly!-1))} disabled={reviewPly===0}>‹</button><span>{reviewPly}/{game.moves.length} plies{exploring?' · variation':''}</span><button aria-label="Next position" onClick={()=>navigateReview(Math.min(game.moves.length,reviewPly!+1))} disabled={reviewPly===game.moves.length}>›</button><button aria-label="Last position" onClick={()=>navigateReview(game.moves.length)} disabled={reviewPly===game.moves.length}>›|</button></div>}
           {game.result&&<div className="public-actions"><button className="orbit-cta orbit-cta--primary" onClick={()=>navigateReview(game.moves.length)}>Review game</button><button className="orbit-cta" onClick={()=>download(game)}>Download PGN</button>{review&&!position.isGameOver()&&<button className="orbit-cta" onClick={()=>{preparePractice(reviewMoves,archiveId?'/review?id='+encodeURIComponent(archiveId)+(publicArchive?'&public=1':''):game.saved?'/review?id='+encodeURIComponent(game.id):ranked?'/dashboard':'/play?format='+requestedFormat);router.push('/bots?position=review');}}>Play from this position</button>}{!publicArchive&&<button className="orbit-cta" onClick={()=>game.friendly?router.push('/dashboard'):archiveId?router.push('/play?mode=ranked&format='+game.format):void act('join',{format:requestedFormat})} disabled={busy}>{game.friendly?'Back to friends':'Play again'}</button>}</div>}
           {promotion&&<div className="public-promotion"  role="group" aria-label="Choose promotion"><span>Promote to</span>{(['q','r','b','n'] as const).map(piece=><button key={piece} aria-label={'Promote to '+pieceNames[piece]} onClick={()=>choosePromotion(piece)}><Piece color={selectColor??game.color} type={piece}/></button>)}<button onClick={()=>setPromotion(null)}>Cancel</button></div>}

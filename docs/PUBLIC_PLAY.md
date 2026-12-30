@@ -146,3 +146,32 @@ cached clients are isolated into the legacy untimed queue; refresh to get all
 five formats. New clients do not silently enter the old untimed server. Existing four timed
 formats still work during a frontend-first rollout; the new 3+0 queue and premoves
 require the upgraded lobby. Health should advertise `blitz3`, `premove: true`, and `premoveRaceSafe: true`.
+
+
+## Match identity and completed-room capacity
+
+Every game-scoped `ready`, `move`, `premove`, `draw`, `resign` and `chat`
+request must contain the exact current `gameId` returned by the lobby. Move
+and draw revisions are meaningful only inside that game. Missing or mismatched
+IDs are rejected rather than applying a delayed action to a newer game.
+Status remains a read/sync request; after a conflict the browser refreshes
+status without automatically replaying the rejected action.
+
+The active-room limit is separate from the completed-room retention limit.
+Finished guest games and durably saved registered games immediately free
+active capacity, including for friendly challenges. Completed results are
+kept for up to five minutes (at most 48 by default, evicting oldest finished
+results first under pressure). Eviction only clears the session's room pointer
+if it still refers to that old game. Durable registered history remains
+available from the account dashboard. If a registered game cannot be saved,
+its result keeps a capacity slot and is retried; the participants cannot start
+another match until it is saved. A process restart still aborts unfinished
+games as documented above.
+
+**Release order:** publish the compatible frontend first, since it sends the
+new fields to both old and new lobby versions. Wait for active matches to
+finish, then rebuild only the public lobby with the existing account-data
+volume and tunnel. No database migration is required by this change.
+After the rebuild, health advertises `gameIdRequired:true`. Older cached
+clients that omit IDs must reload the current frontend before playing;
+the server intentionally rejects their game-changing requests safely.

@@ -11,19 +11,40 @@ const other = side => side==='w'?'b':'w';
 
 /** Single-process, bounded casual guest lobby. Never trusts a client board,
  * player color, room ID, move legality, or result. No identities/media. */
-function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>randomInt(2)===0, maxSessions=128,maxRooms=48, maxQueue=64, queueMs=120_000, queueLeaseMs=10_000, disconnectMs=90_000, sessionMs=30*60_000, retentionMs=5*60_000, gameMs=2*60*60_000, readyMs=20_000, drawCooldownMs=20_000}={}){
+function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>randomInt(2)===0, maxSessions=128,maxRooms=48,maxRetainedRooms=maxRooms, maxQueue=64, queueMs=120_000, queueLeaseMs=10_000, disconnectMs=90_000, sessionMs=30*60_000, retentionMs=5*60_000, gameMs=2*60*60_000, readyMs=20_000, drawCooldownMs=20_000}={}){
   const sessions=new Map(), games=new Map(), queue=new Map(), accountSessions=new Map();
+  let finishOrder=0;
+  if(!Number.isInteger(maxRetainedRooms)||maxRetainedRooms<1)throw new Error("maxRetainedRooms must be positive.");
   function snapshot(g){return {id:g.id,whiteId:g.ranked?.whiteId,blackId:g.ranked?.blackId,format:g.format,fen:g.chess.fen(),moves:g.chess.history(),result:g.result};}
   function persistResult(g){
     if(!g.ranked||!g.result||g.saved)return;
     try{accounts.finish(snapshot(g));g.saved=true;}catch{g.saved=false;}
+  }
+  // An unfinished game occupies one active room. A finished registered game
+  // with an unsaved result also reserves a slot until the durable transaction
+  // succeeds: never discard a pending result just to admit more matches.
+  const retainable=g=>!!g.result&&(!g.ranked||g.saved);
+  function pendingResult(accountId){return !!accountId&&[...games.values()].some(g=>g.result&&g.ranked&&!g.saved&&(g.ranked.whiteId===accountId||g.ranked.blackId===accountId));}
+  function roomsInUse(){let count=0;for(const g of games.values())if(!retainable(g))count++;return count;}
+  function evictFinished(g){
+    if(!retainable(g))return;
+    for(const id of [g.white,g.black]){
+      const s=sessions.get(id);
+      // A participant may have joined a newer game since this one finished.
+      if(s?.gameId===g.id)s.gameId=null;
+    }
+    games.delete(g.id);
+  }
+  function trimFinished(){
+    const finished=[...games.values()].filter(retainable).sort((a,b)=>a.finishOrder-b.finishOrder);
+    while(finished.length>maxRetainedRooms)evictFinished(finished.shift());
   }
   function durableMove(g){if(g.ranked){try{accounts.checkpoint(snapshot(g));}catch{/* final transaction retries complete history */}}}
   function removeSession(id){const s=sessions.get(id);if(s?.accountId&&accountSessions.get(s.accountId)===id)accountSessions.delete(s.accountId);queue.delete(id);sessions.delete(id);}
   const color=(game,id)=>game.white===id?'w':game.black===id?'b':null;
   const complete=(game,reason,winner=null)=>{
     if(game.result)return;
-    game.result={reason,winner}; game.finishedAt=now();game.drawOffer=null;game.premoves={w:null,b:null};game.revision++;persistResult(game);
+    game.result={reason,winner}; game.finishedAt=now();game.finishOrder=++finishOrder;game.drawOffer=null;game.premoves={w:null,b:null};game.revision++;persistResult(game);trimFinished();
   };
   function settleClock(g,time){
     if(!g.clock||g.result||g.startedAt===null)return;
@@ -37,7 +58,7 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
       const s=sessions.get(id);
       if(!s||time-entry.joinedAt>=queueMs||time-s.lastSeen>=queueLeaseMs){queue.delete(id);}
     }
-    for(const [id,g] of games){
+    for(const g of games.values()){
       if(!g.result){
         settleClock(g,time);
         const w=sessions.get(g.white), b=sessions.get(g.black);
@@ -48,11 +69,9 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
         else if(time-g.startedAt>=gameMs)complete(g,'time-limit');
       }
       if(g.result)persistResult(g);
-      if(g.result&&time-g.finishedAt>=retentionMs){
-        for(const p of [g.white,g.black]){const s=sessions.get(p);if(s?.gameId===id)s.gameId=null;}
-        games.delete(id);
-      }
+      if(retainable(g)&&time-g.finishedAt>=retentionMs)evictFinished(g);
     }
+    trimFinished();
     for(const [id,s] of sessions){
       if(time-s.lastSeen>=sessionMs&&!s.gameId)removeSession(id);
     }
@@ -62,7 +81,7 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
       for(const registered of [false,true]){
         if(registered&&!accounts)continue;
         const candidates=[...queue].filter(([id,entry])=>entry.format===format&&!!sessions.get(id)?.accountId===registered).map(([id])=>id);
-        while(candidates.length>=2&&games.size<maxRooms){
+        while(candidates.length>=2&&roomsInUse()<maxRooms){
           const a=candidates.shift(),sa=sessions.get(a);
           if(!sa||sa.gameId){queue.delete(a);continue;}
           // Search past incompatible pairs, retaining their queue entries.
@@ -103,7 +122,8 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
       const active=s.gameId&&games.get(s.gameId);
       if(active&&!active.result)throw new LobbyError('A player is already in a game.',409);
     }
-    if(games.size>=maxRooms)throw new LobbyError('Game lobby is full. Try again shortly.',503);
+    if(pendingResult(from)||pendingResult(to))throw new LobbyError('A previous game is still saving. Try again shortly.',503);
+    if(roomsInUse()>=maxRooms)throw new LobbyError('Game lobby is full. Try again shortly.',503);
     return createPairedGame(a,b,format,true);
   }
   function getFriendGame(id){
@@ -122,9 +142,17 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
     if(!game||!color(game,id))throw new LobbyError('No active game.',409);
     return game;
   }
+  function commandGame(id,s,body){
+    const g=gameFor(id,s);
+    // A revision is scoped to a single game, not a session. An old or
+    // identifier-less command must never be delivered to a later match.
+    if(typeof body?.gameId!=='string')throw new LobbyError('Game ID required. Refresh OrbitChess to continue.',409);
+    if(body.gameId!==g.id)throw new LobbyError('The game changed. Refresh the position and retry.',409);
+    return g;
+  }
   function view(id,s){
     const g=s.gameId?games.get(s.gameId):null, side=g&&color(g,id);
-    if(g&&side){settleClock(g,now());persistResult(g);return {state:'game',game:{id:g.id,color:side,fen:g.chess.fen(),turn:g.chess.turn(),revision:g.revision,moves:g.chess.history(),lastMove:g.lastMove,result:g.result,format:g.format,
+    if(g&&side){settleClock(g,now());persistResult(g);trimFinished();return {state:'game',game:{id:g.id,color:side,fen:g.chess.fen(),turn:g.chess.turn(),revision:g.revision,moves:g.chess.history(),lastMove:g.lastMove,result:g.result,format:g.format,
       ready:g.startedAt!==null||g.ready.has(side),clock:g.clock?{...g.clock,running:g.startedAt!==null&&!g.result}:null,drawOffer:g.drawOffer,premove:g.premoves[side],...(g.ranked?{ranked:true,...(g.ranked.friendly?{friendly:true}:{}),whiteName:g.ranked.white,blackName:g.ranked.black,saved:g.saved,chat:chatView(g,side)}:{} )}};}
     if(queue.has(id))return {state:'waiting',format:queue.get(id).format};
     return {state:'idle'};
@@ -205,7 +233,8 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
     sweep();const {id,s}=auth(token);
     const format=body.format??(s.accountId?'rapid':'untimed');if(typeof format!=='string'||!Object.hasOwn(FORMATS,format))throw new LobbyError('Choose a supported time format.');
     if(s.accountId&&format==='untimed')throw new LobbyError('Choose a timed format.');
-    if(s.gameId){const g=gameFor(id,s);if(!g.result)return view(id,s);s.gameId=null;}
+    if(s.gameId){const g=gameFor(id,s);if(!retainable(g))return view(id,s);s.gameId=null;}
+    if(pendingResult(s.accountId))throw new LobbyError('Your previous game is still saving. Try again shortly.',503);
     if(queue.has(id)&&queue.get(id).format!==format)queue.delete(id);
     if(!queue.has(id)){
       if(queue.size>=maxQueue)throw new LobbyError('Online queue is full. Try again shortly.',503);
@@ -214,15 +243,15 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
     pair();return view(id,s);
   }
   function cancel(token){sweep();const {id,s}=auth(token);queue.delete(id);return view(id,s);}
-  function ready(token){
-    sweep();const {id,s}=auth(token);const g=gameFor(id,s),side=color(g,id);
+  function ready(token,body){
+    sweep();const {id,s}=auth(token);const g=commandGame(id,s,body),side=color(g,id);
     if(g.result||g.startedAt!==null)return view(id,s);
     g.ready.add(side);
     if(g.ready.size===2){g.startedAt=now();g.turnStartedAt=g.startedAt;g.revision++;}
     return view(id,s);
   }
   function move(token,body){
-    sweep();const {id,s}=auth(token);const g=gameFor(id,s),side=color(g,id);
+    sweep();const {id,s}=auth(token);const g=commandGame(id,s,body),side=color(g,id);
     if(g.result)throw new LobbyError('This game has ended.',409);
     if(g.startedAt===null)throw new LobbyError('Waiting for both players.',409);
     if(!Number.isInteger(body.revision)||body.revision!==g.revision)throw new LobbyError('Board changed. Refresh the position and retry.',409);
@@ -270,16 +299,15 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
     if(!g.result)play(g,side,legal);
   }
   function premove(token,body){
-    sweep();const {id,s}=auth(token);const g=gameFor(id,s),side=color(g,id);
+    sweep();const {id,s}=auth(token);const g=commandGame(id,s,body),side=color(g,id);
     if(g.result||g.startedAt===null)throw new LobbyError('No active game.',409);
-    if(body.gameId!==undefined&&body.gameId!==g.id)throw new LobbyError('The game changed. Retry on the current board.',409);
     if(body.action==='cancel'){g.premoves[side]=null;return view(id,s);}
     if(body.action!=='queue')throw new LobbyError('Invalid premove action.');
     // Bind the request to a game and actual ply, independent of draw-only
     // revisions. A queue request racing exactly one opponent move may run
     // immediately, but never after multiple moves or in a different game.
     const currentPly=g.chess.history().length,currentTurn=g.chess.turn()===side;
-    const modern=body.gameId===g.id&&Number.isInteger(body.ply)&&body.ply>=0;
+    const modern=Number.isInteger(body.ply)&&body.ply>=0;
     const late=modern&&currentTurn&&body.ply===currentPly-1;
     const queue=modern?!currentTurn&&body.ply===currentPly:!currentTurn&&body.revision===g.revision;
     if(!late&&!queue)throw new LobbyError('The board changed. Play your move normally.',409);
@@ -297,7 +325,7 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
     return view(id,s);
   }
   function draw(token,body){
-    sweep();const {id,s}=auth(token);const g=gameFor(id,s),side=color(g,id);
+    sweep();const {id,s}=auth(token);const g=commandGame(id,s,body),side=color(g,id);
     settleClock(g,now());if(g.result||g.startedAt===null)throw new LobbyError('No active game.',409);
     if(body.action==='offer'){
       if(g.drawOffer)throw new LobbyError('A draw offer is already pending.',409);
@@ -312,7 +340,7 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
     }
     return view(id,s);
   }
-  function resign(token){sweep();const {id,s}=auth(token);const g=gameFor(id,s);settleClock(g,now());if(!g.result)complete(g,'resigned',other(color(g,id)));return view(id,s);}
+  function resign(token,body){sweep();const {id,s}=auth(token);const g=commandGame(id,s,body);settleClock(g,now());if(!g.result)complete(g,'resigned',other(color(g,id)));return view(id,s);}
   return {friendGame,getFriendGame,createSession,attachAccount,signOutAccount,accountOf,status,join,cancel,ready,move,premove,draw,resign,chat,sweep,hasSession:token=>tokenPattern.test(token)&&sessions.has(keyOf(token))};
 }
 module.exports={createLobby,LobbyError,tokenPattern,keyOf,FORMATS};
