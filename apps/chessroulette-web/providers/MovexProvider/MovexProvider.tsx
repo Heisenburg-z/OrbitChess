@@ -12,9 +12,10 @@ import { isTailnetOrigin } from '@app/modules/LocalAccess/origin';
 
 export type Props = React.PropsWithChildren<{
   session?: CustomSession;
+  endpointOverride?: string;
 }>;
 
-export const MovexProvider = React.memo(({ session, children }: Props) => {
+export const MovexProvider = React.memo(({ session, endpointOverride, children }: Props) => {
   const user = useSessionUserOrSetAsGuest(session);
 
   useEffect(() => {
@@ -28,7 +29,7 @@ export const MovexProvider = React.memo(({ session, children }: Props) => {
   const gatewayOrigin = origin && config.ENV === 'local-dev' &&
     ((isTailnetOrigin(phoneOrigin) && origin === phoneOrigin) ||
      /^http:\/\/(localhost|127\.0\.0\.1):4280$/.test(origin));
-  const endpoint = gatewayOrigin ? origin : config.MOVEX_ENDPOINT_URL;
+  const endpoint = endpointOverride || (gatewayOrigin ? origin : config.MOVEX_ENDPOINT_URL);
 
   return (
     <NativeMovexProvider

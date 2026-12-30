@@ -1,5 +1,7 @@
 'use client';
 
+import { orbitApiUrl } from '@app/modules/LocalAccess/hostedClient';
+
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -26,7 +28,7 @@ async function withTimeout<T>(operation: PromiseLike<T>, ms: number): Promise<T>
 }
 
 async function command(action: string, token: string, userId: string, roomId?: string): Promise<QueueStatus> {
-  const result = await fetch('/api/matchmaking', {
+  const result = await fetch(orbitApiUrl('/api/matchmaking'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action, token, userId, roomId }),

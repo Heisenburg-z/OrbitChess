@@ -96,3 +96,13 @@ test('origin guard permits only loopback or exact configured HTTPS tailnet origi
   assert.equal(isTailnetOrigin('https://test.ts.net.evil.example'), false);
   assert.equal(isTailnetOrigin('http://test.ts.net'), false);
 });
+
+test('hosted chess origin requires explicit opt-in and rejects arbitrary public origins', () => {
+  const frontend = 'https://chess.devorbit.co.za';
+  const phone = 'https://test-computer.example-tail.ts.net:8443';
+  assert.equal(isPrivateTestOrigin(frontend, phone), false);
+  assert.equal(isPrivateTestOrigin(frontend, phone, frontend), true);
+  assert.equal(isPrivateTestOrigin('https://chess.devorbit.co.za.evil.example', phone, frontend), false);
+  assert.equal(isPrivateTestOrigin('https://other.example', phone, 'https://other.example'), false);
+  assert.equal(isPrivateTestOrigin(phone, phone, frontend), true);
+});

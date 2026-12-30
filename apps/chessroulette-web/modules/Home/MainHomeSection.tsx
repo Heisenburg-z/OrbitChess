@@ -6,6 +6,7 @@ import Link from 'next/link';
 type Props = {
   session?: Session;
   className?: string;
+  hostedAccess?: React.ReactNode;
 };
 
 // A decorative, legal opening position (1. e4 e5 2. Nf3 Nc6).
@@ -56,7 +57,7 @@ function BoardPreview() {
   );
 }
 
-export const MainHomeSection: React.FC<Props> = ({ className = '' }) => {
+export const MainHomeSection: React.FC<Props> = ({ className = '', hostedAccess }) => {
   const localQueue = process.env.NEXT_PUBLIC_ENV === 'local-dev' &&
     process.env.ORBITCHESS_LOCAL_MATCHMAKING === 'true' &&
     process.env.NEXT_PUBLIC_CAMERA_ON !== 'true';
@@ -74,7 +75,7 @@ export const MainHomeSection: React.FC<Props> = ({ className = '' }) => {
           Chess is better together. {localQueue ? 'Find another waiting player or invite a friend.' : 'Invite a friend and share a board.'}
           {' '}Explore new positions in an open-source chess space built for connection.
         </p>
-        <div className="orbit-home__actions">
+        {hostedAccess ?? <div className="orbit-home__actions">
           <div className="flex flex-wrap gap-3 justify-center md:justify-start">
             {localQueue && (
               <Link href="/room/find" className="orbit-cta orbit-cta--primary">
@@ -94,13 +95,13 @@ export const MainHomeSection: React.FC<Props> = ({ className = '' }) => {
               Study
             </Link>
           </div>
-        </div>
+        </div>}
         <div className="orbit-home__features" aria-label="OrbitChess features">
           <div><strong>01</strong><span>Real-time games</span></div>
           <div><strong>02</strong><span>Private rooms</span></div>
           <div><strong>03</strong><span>Open source</span></div>
         </div>
-        {process.env.NEXT_PUBLIC_ENV === 'local-dev' && (
+        {!hostedAccess && process.env.NEXT_PUBLIC_ENV === 'local-dev' && (
           <p className="orbit-home__note">
             Local development mode · Camera and microphone off by default · Guest play.
           </p>

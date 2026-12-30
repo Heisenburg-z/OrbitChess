@@ -1,0 +1,6 @@
+{
+  "extends": "../chessroulette-web/tsconfig.json",
+  "compilerOptions": {"jsx":"react-jsx", "incremental":false},
+  "include": ["./*.tsx", "./*.ts", "../chessroulette-web/next-env.d.ts", "../chessroulette-web/index.d.ts"],
+  "exclude": ["node_modules", "dist", ".next"]
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "CYPRESS_INSTALL_BINARY=0 yarn install --frozen-lockfile --non-interactive",
+  "buildCommand": "yarn vercel-build",
+  "outputDirectory": "dist/orbitchess-frontend",
+  "rewrites": [
+    {"source":"/room/:path*","destination":"/index.html"}
+  ],
+  "headers":[
+    {"source":"/(.*)","headers":[
+      {"key":"X-Content-Type-Options","value":"nosniff"},
+      {"key":"Referrer-Policy","value":"no-referrer"},
+      {"key":"Permissions-Policy","value":"camera=(self), microphone=(self)"},
+      {"key":"Content-Security-Policy","value":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.ts.net https://*.ts.net:8443 wss://*.ts.net wss://*.ts.net:8443; media-src 'self' blob:; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"}
+    ]}
+  ]
+}
