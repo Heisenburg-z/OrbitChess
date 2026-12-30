@@ -62,3 +62,27 @@ test('completed game opens at an explorable position, preserving original moves'
  const mate=['f3','e5','g4','Qh4#'];assert.equal(initialExplorationPly(mate),3);assert.deepEqual(mate,['f3','e5','g4','Qh4#']);
  assert.equal(initialExplorationPly(['e4','e5']),2);assert.equal(initialExplorationPly([]),0);
 });
+
+test('practice characters retain all five existing Stockfish presets and unique visual identities',()=>{
+ const {PRACTICE_BOTS}=require('../apps/orbitchess-frontend/public/practiceBots.ts');
+ assert.deepEqual(PRACTICE_BOTS.map(b=>[b.label,b.skill,b.ms]),[['Beginner',0,250],['Easy',5,350],['Intermediate',10,500],['Advanced',15,750],['Expert',20,1200]]);
+ assert.equal(new Set(PRACTICE_BOTS.map(b=>b.id)).size,5);
+ assert.equal(new Set(PRACTICE_BOTS.map(b=>b.color)).size,5);
+ assert.ok(PRACTICE_BOTS.every(b=>b.name&&b.description&&b.greeting));
+});
+test('review arrows are grade-colored, position-legal and never supplied to unfinished games',()=>{
+ const {gradeVisual,reviewMarks,suggestedMark}=require('../apps/orbitchess-frontend/public/reviewPresentation.ts');
+ assert.deepEqual(Object.values(gradeVisual).map(g=>g.symbol),['!!','★','✓','·','?!','?','??']);
+ assert.equal(new Set(Object.values(gradeVisual).map(g=>g.color)).size,7);
+ const c=new Chess();c.move('e4');const last={from:'e2',to:'e4'},evalNow=cp(0,'e7e5','e5');
+ assert.deepEqual(reviewMarks(false,false,last,'Brilliant candidate',c,evalNow),[]);
+ assert.deepEqual(reviewMarks(true,false,last,'Blunder',c,evalNow),[{...last,kind:'played',grade:'Blunder'},{from:'e7',to:'e5',kind:'suggested'}]);
+ assert.deepEqual(reviewMarks(true,true,last,'Blunder',c,evalNow),[{from:'e7',to:'e5',kind:'suggested'}]);
+ assert.equal(suggestedMark(c,cp(0,'e2e4','e4')),null);
+ assert.equal(suggestedMark(c,cp(0,'invalid','bad')),null);
+ const terminal=new Chess();['f3','e5','g4','Qh4#'].forEach(m=>terminal.move(m));
+ assert.equal(suggestedMark(terminal,evalNow),null);
+ const promote=new Chess('4k3/P7/8/8/8/8/8/4K3 w - - 0 1');
+ assert.equal(suggestedMark(promote,cp(0,'a7a8','a8')),null);
+ assert.deepEqual(suggestedMark(promote,cp(0,'a7a8n','a8=N')),{from:'a7',to:'a8',kind:'suggested'});
+});

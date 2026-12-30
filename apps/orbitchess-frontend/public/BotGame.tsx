@@ -1,15 +1,11 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Chess, type Square} from 'chess.js';
 import Link from '../link';
+import {PRACTICE_BOTS as LEVELS} from './practiceBots';
+import {PracticeBotAvatar} from './PracticeBotAvatar';
+import './practice-bots.css';
 
 const EMPTY_MOVES:string[]=[];
-const LEVELS = [
-  {label:'Beginner',skill:0,ms:250},
-  {label:'Easy',skill:5,ms:350},
-  {label:'Intermediate',skill:10,ms:500},
-  {label:'Advanced',skill:15,ms:750},
-  {label:'Expert',skill:20,ms:1200},
-] as const;
 type Color = 'w'|'b';
 type Promotion = 'q'|'r'|'b'|'n';
 type Game = {id:number;color:Color;level:number;moves:string[];resigned:boolean};
@@ -96,8 +92,8 @@ export function BotGame({initialMoves=EMPTY_MOVES,back='/'}:{initialMoves?:strin
   }
   function result(){
     if(!game)return '';
-    if(game.resigned)return 'You resigned · Stockfish wins';
-    if(chess.isCheckmate())return chess.turn()===game.color?'Checkmate · Stockfish wins':'Checkmate · You win!';
+    if(game.resigned)return 'You resigned · '+LEVELS[game.level].name+' wins';
+    if(chess.isCheckmate())return chess.turn()===game.color?'Checkmate · '+LEVELS[game.level].name+' wins':'Checkmate · You win!';
     if(chess.isDraw())return chess.isStalemate()?'Draw · Stalemate':chess.isThreefoldRepetition()?'Draw · Threefold repetition':chess.isInsufficientMaterial()?'Draw · Insufficient material':'Draw';
     return '';
   }
@@ -107,20 +103,26 @@ export function BotGame({initialMoves=EMPTY_MOVES,back='/'}:{initialMoves?:strin
     const score=game.resigned?(game.color==='w'?'0-1':'1-0'):position.isCheckmate()?(position.turn()==='w'?'0-1':'1-0'):position.isDraw()?'1/2-1/2':'*';
     const exportBoard=initialMoves.length?new Chess(initialPosition.fen()):new Chess();
     for(const move of game.moves.slice(initialMoves.length))exportBoard.move(move);
-    exportBoard.header('Event','OrbitChess unrated practice','White',game.color==='w'?'You':'Stockfish','Black',game.color==='b'?'You':'Stockfish','Result',score);
+    exportBoard.header('Event','OrbitChess unrated practice','White',game.color==='w'?'You':'Stockfish ('+LEVELS[game.level].name+')','Black',game.color==='b'?'You':'Stockfish ('+LEVELS[game.level].name+')','Result',score);
     const pgn=exportBoard.pgn({maxWidth:80});
     const url=URL.createObjectURL(new Blob([pgn],{type:'application/x-chess-pgn'}));
     const anchor=document.createElement('a');anchor.href=url;anchor.download='OrbitChess-practice.pgn';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
-  const setup=<><label>Difficulty <select value={level} onChange={e=>setLevel(Number(e.target.value))}>{LEVELS.map((l,i)=><option key={l.skill} value={i}>{l.label}</option>)}</select></label><label>Play as <select value={color} onChange={e=>setColor(e.target.value as Color)}><option value="w">White</option><option value="b">Black</option></select></label></>;
-  const resultLabel=result();
+  const setup=<><label>Difficulty <select value={level} onChange={e=>setLevel(Number(e.target.value))}>{LEVELS.map((l,i)=><option key={l.skill} value={i}>{l.name} · {l.label}</option>)}</select></label><label>Play as <select value={color} onChange={e=>setColor(e.target.value as Color)}><option value="w">White</option><option value="b">Black</option></select></label></>;
+  const resultLabel=result(),chosen=LEVELS[level],opponent=game?LEVELS[game.level]:chosen;
+  const botLine=ended?'Good game. Shall we play again?':game?.moves.length===initialMoves.length&&humanTurn?opponent.greeting:humanTurn?opponent.reply:opponent.thinking;
   return <main className="public-play">
     <header className="public-play-header"><a href="/" className="public-brand"><img src="/orbitchess-icon.svg" alt=""/><span>OrbitChess</span></a><span className="public-mode">Unrated practice</span><Link className="orbit-cta" href={back}>Back</Link></header>
     <div className="public-play-content">
-    {!game?<section className="public-wait"><div className="orbit-eyebrow">PRACTICE · STOCKFISH 19 LITE</div><h1>{initialMoves.length?'Practice from selected position':'Play the computer'}</h1><p>{initialMoves.length?'Start from the selected position in the reviewed game. This is separate, local practice and will never modify the original game.':'Train at your own pace. Local engine, legal chess and no rating or account required.'}</p><div className="bot-settings">{setup}</div><button className="orbit-cta orbit-cta--primary" onClick={()=>start()}>Start practice</button>{!initialMoves.length&&<p><Link href="/arena">Develop your own engine in Bot Arena →</Link></p>}</section>:
+    {!game?<section className="bot-lab">
+      <div className="bot-lab-title"><div><div className="orbit-eyebrow">ORBITCHESS · PRACTICE LAB</div><h1>{initialMoves.length?'Practice from this position':'Choose your rival.'}</h1><p>{initialMoves.length?'Choose a character and continue from the selected position. Your original game stays unchanged.':'Five personalities. Five levels. Train at your own pace against local Stockfish.'}</p></div><span className="bot-lab-chip">LOCAL · UNRATED</span></div>
+      <fieldset className="bot-roster"><legend>Choose a practice bot</legend><div className="bot-roster-grid">{LEVELS.map((bot,i)=><label className={'bot-roster-card '+(level===i?'is-selected':'')} key={bot.id} style={{'--bot-accent':bot.color,'--bot-bg':bot.bg} as React.CSSProperties}><input type="radio" name="practice-bot" value={i} checked={level===i} onChange={()=>setLevel(i)}/><PracticeBotAvatar bot={bot}/><div className="bot-card-text"><span className="bot-level-tag">{bot.label}</span><strong>{bot.name}</strong><small>{bot.title}</small><p>{bot.description}</p></div><span className="bot-card-check" aria-hidden="true">{level===i?'✓':'+'}</span></label>)}</div></fieldset>
+      <div className="bot-launch" style={{'--bot-accent':chosen.color,'--bot-bg':chosen.bg} as React.CSSProperties}><PracticeBotAvatar bot={chosen}/><div className="bot-launch-copy"><small>YOUR OPPONENT · {chosen.label.toUpperCase()}</small><h2>{chosen.name}</h2><p>“{chosen.greeting}”</p></div><div className="bot-launch-actions"><label>Play as <select value={color} onChange={e=>setColor(e.target.value as Color)}><option value="w">White</option><option value="b">Black</option></select></label><button className="orbit-cta orbit-cta--primary" onClick={()=>start()}>Start practice <span aria-hidden="true">→</span></button></div></div>
+      <p className="bot-lab-note">Fictional personas use the original Stockfish 19 Lite difficulty presets. No official Elo, account or server required.{!initialMoves.length&&<> · <Link href="/arena">Build your own engine in Bot Arena →</Link></>}</p>
+    </section>:
       <div className="public-game-grid">
         <section className="public-board-zone">
-          <div className="public-player"><span className="public-avatar">♟</span><div><strong>Stockfish</strong><small>{LEVELS[game.level].label}</small></div><span className={'public-turn '+(!ended&&!humanTurn?'active':'')}>{ended?'Finished':!humanTurn?'To move':'Computer'}</span></div>
+          <div className="public-player bot-opponent-row"><PracticeBotAvatar bot={opponent}/><div><strong>{opponent.name}</strong><small>{opponent.label} · Stockfish</small></div><span className={'public-turn '+(!ended&&!humanTurn?'active':'')}>{ended?'Finished':!humanTurn?'To move':'Computer'}</span></div>
           <div className="public-board-wrap"><div className="public-board-surface"><div className="public-board" aria-label="Practice chessboard">
             {(game.color==='w'?'87654321':reverse('87654321')).split('').flatMap((rank,row)=>(game.color==='w'?'abcdefgh':reverse('abcdefgh')).split('').map((file,col)=>{
               const square=(file+rank) as Square,piece=chess.get(square),target=legal.some(m=>m.to===square),recent=last?.from===square||last?.to===square;
@@ -143,11 +145,12 @@ export function BotGame({initialMoves=EMPTY_MOVES,back='/'}:{initialMoves?:strin
             <button className="orbit-cta" onClick={download}>Download PGN</button>
           </div>
         </section>
-        <aside className="public-game-info"><div className="orbit-eyebrow">STOCKFISH · UNRATED</div><h1 aria-live="polite">{resultLabel|| (humanTurn?'Your move':status==='error'?'Engine unavailable':status==='loading'?'Loading Stockfish…':'Stockfish thinking…')}</h1>
+        <aside className="public-game-info"><div className="bot-active-profile" style={{'--bot-accent':opponent.color,'--bot-bg':opponent.bg} as React.CSSProperties}><PracticeBotAvatar bot={opponent}/><div><small>{opponent.label.toUpperCase()} · STOCKFISH</small><strong>{opponent.name}</strong><p>{opponent.title}</p></div></div><div className="orbit-eyebrow">LOCAL · UNRATED</div><h1 aria-live="polite">{resultLabel|| (humanTurn?'Your move':status==='error'?'Engine unavailable':status==='loading'?'Loading Stockfish…':opponent.name+' is thinking…')}</h1>
+          {status!=='error'&&<p className="bot-speech" style={{'--bot-accent':opponent.color} as React.CSSProperties}>“{botLine}”</p>}
           {error&&status==='error'&&<><p role="alert">{error}</p><button className="orbit-cta" onClick={()=>setRetry(r=>r+1)}>Retry engine</button></>}
           <div className="public-history"><h2>Move history</h2>{game.moves.length?<ol>{Array.from({length:Math.ceil(game.moves.length/2)},(_,i)=><li key={i}><span>{i+1}.</span><span>{game.moves[i*2]}</span><span>{game.moves[i*2+1]||'—'}</span></li>)}</ol>:<p>Make the first move.</p>}</div>
           <p className="public-note">Untimed local practice. No game, rating or moves are sent to the online service. Difficulty changes apply to the next game.</p>
-          <div className="bot-settings">{setup}</div><button className="orbit-cta orbit-cta--primary" onClick={()=>start()}>New practice game</button>
+          <div className="bot-settings">{setup}</div><button className="orbit-cta orbit-cta--primary" onClick={()=>start()}>New practice game</button><button className="orbit-cta" onClick={()=>{if(!ended&&!window.confirm('Leave this practice game?'))return;replace(null);setError('');setStatus('idle');}}>Choose a different character</button>
           <small><a href="/engine/Copying.txt" target="_blank" rel="noreferrer">Stockfish GPLv3</a> · <a href="/engine/SOURCE.txt" target="_blank" rel="noreferrer">Source</a></small>
         </aside>
       </div>}
