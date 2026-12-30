@@ -115,7 +115,7 @@ undo or reset the hypothetical line. The original game and PGN never change.
 Source, matching NNUE and GPL license are served
 under /engine/ with pinned checksums. No additional CPU use on the Ubuntu lobby.
 
-No public video until authenticated identity, report/block/skip, moderation,
+An invited adult Tailscale-only video pilot is documented in [VIDEO_PILOT.md](VIDEO_PILOT.md). No public stranger video until authenticated identity, report/block/skip, moderation,
 age/consent protections and scoped public RTC relay are separately implemented.
 No paid provider or new VPS required for this initial light service. See [ranked chat and moderation](RANKED_CHAT.md) for the match-only text chat beta.
 

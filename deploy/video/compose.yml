@@ -1,0 +1,46 @@
+# Invite-only device pilot, not public TURN. Distinct from old private testing.
+name: orbitchess-video-relay
+services:
+  turn:
+    image: coturn/coturn:4.19.2-r0
+    init: true
+    command:
+      - "-n"
+      - "--listening-ip=172.31.250.2"
+      - "--relay-ip=172.31.250.2"
+      - "--listening-port=3479"
+      - "--min-port=49200"
+      - "--max-port=49231"
+      - "--realm=orbitchess-video-pilot"
+      - "--use-auth-secret"
+      - "--static-auth-secret=${VIDEO_TURN_SECRET:?Run configure-private-pilot.sh}"
+      - "--fingerprint"
+      - "--no-udp"
+      - "--no-tcp-relay"
+      - "--no-tls"
+      - "--no-stun"
+      - "--no-multicast-peers"
+      - "--denied-peer-ip=0.0.0.0-255.255.255.255"
+      - "--allowed-peer-ip=172.31.250.2"
+      - "--total-quota=16"
+      - "--user-quota=2"
+      - "--relay-threads=1"
+      - "--userdb=/tmp/orbitchess-video-turn.db"
+      - "--pidfile=/tmp/orbitchess-video-turn.pid"
+      - "--log-file=stdout"
+    ports:
+      - "${VIDEO_TURN_IP:?Run configure-private-pilot.sh}:3479:3479/tcp"
+    networks:
+      turn-only:
+        ipv4_address: 172.31.250.2
+    tmpfs:
+      - /var/lib/coturn:mode=1777
+    restart: unless-stopped
+    mem_limit: 128m
+    pids_limit: 40
+networks:
+  turn-only:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.31.250.0/28

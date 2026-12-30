@@ -73,7 +73,7 @@ or player data. Never delete the account-data volume or use `down -v`.
 
 ## Back up the SQLite database
 
-Run from the repository root on Ubuntu. SQLite's online backup includes
+Run from the repository root on Ubuntu. Run each command successfully before proceeding; stop on any error. SQLite's online backup includes
 committed WAL data. Use a private destination; the file contains credential
 hashes, private email addresses and account/game/moderation data and must not be committed or sent.
 
@@ -81,7 +81,11 @@ hashes, private email addresses and account/game/moderation data and must not be
 umask 077
 mkdir -p ~/orbitchess-backups
 docker compose -f deploy/public/compose.yml exec -T lobby node -e "const {DatabaseSync,backup}=require('node:sqlite');const db=new DatabaseSync('/data/accounts.sqlite',{readOnly:true});backup(db,'/tmp/accounts-backup.sqlite').then(()=>db.close()).catch(e=>{console.error(e.message);process.exit(1)})"
-docker compose -f deploy/public/compose.yml cp lobby:/tmp/accounts-backup.sqlite ~/orbitchess-backups/accounts-$(date +%Y%m%d-%H%M%S).sqlite
+dest=~/orbitchess-backups/accounts-$(date +%Y%m%d-%H%M%S).sqlite
+docker compose -f deploy/public/compose.yml exec -T lobby cat /tmp/accounts-backup.sqlite > "$dest.partial"
+python3 -c 'import sqlite3,sys; db=sqlite3.connect(sys.argv[1]); assert db.execute("PRAGMA quick_check").fetchone()[0]=="ok"; db.close(); print("Backup verified on host: ok")' "$dest.partial"
+chmod 600 "$dest.partial"
+mv "$dest.partial" "$dest"
 docker compose -f deploy/public/compose.yml exec -T lobby rm -f /tmp/accounts-backup.sqlite
 ```
 

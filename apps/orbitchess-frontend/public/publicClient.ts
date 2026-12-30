@@ -9,7 +9,7 @@ export type Clock={w:number;b:number;incrementMs:number;running:boolean};
 export type Premove={from:Square;to:Square;promotion?:'q'|'r'|'b'|'n'};
 export type ChatMessage={id:string;by:Color;text:string};
 export type MatchChat={version:number;messages:ChatMessage[];muted:boolean;blocked:boolean;reported:boolean;canSend:boolean;suspended?:boolean;unavailable?:boolean};
-export type Game={id:string;color:Color;fen:string;turn:Color;revision:number;moves:string[];lastMove:{from:Square;to:Square}|null;result:Result|null;format?:TimeFormat|'untimed';ready?:boolean;clock?:Clock|null;drawOffer?:{by:Color;revision:number}|null;premove?:Premove|null;ranked?:boolean;friendly?:boolean;whiteName?:string;blackName?:string;saved?:boolean;chat?:MatchChat};
+export type Game={video?:import("./VideoChess").VideoMeta;id:string;color:Color;fen:string;turn:Color;revision:number;moves:string[];lastMove:{from:Square;to:Square}|null;result:Result|null;format?:TimeFormat|'untimed';ready?:boolean;clock?:Clock|null;drawOffer?:{by:Color;revision:number}|null;premove?:Premove|null;ranked?:boolean;friendly?:boolean;whiteName?:string;blackName?:string;saved?:boolean;chat?:MatchChat};
 export type State={state:'idle'}|{state:'waiting';format?:TimeFormat|'untimed'}|{state:'game';game:Game};
 const prod='https://chess.devorbit.co.za';
 const origin=typeof location==='undefined'?'':location.origin;
