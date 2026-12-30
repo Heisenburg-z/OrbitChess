@@ -5,8 +5,8 @@ import {replay,parseInfo,formatEval,expectedWhite,terminalEvaluation,toSan,class
 export {replay} from './reviewModel';
 
 export function exportPgn(game:Game){
-  const chess=replay(game.moves,game.moves.length),result=game.result?.winner==='w'?'1-0':game.result?.winner==='b'?'0-1':game.result?'1/2-1/2':'*';
-  chess.header('Event','OrbitChess casual','Site','chess.devorbit.co.za','Result',result,'White','Guest','Black','Guest');
+  const chess=replay(game.moves,game.moves.length),result=game.result&&(['server-restart','not-ready','time-limit','move-limit'].includes(game.result.reason)||game.result.reason==='disconnected'&&game.result.winner===null)?'*':game.result?.winner==='w'?'1-0':game.result?.winner==='b'?'0-1':game.result?'1/2-1/2':'*';
+  chess.header('Event',game.ranked?'OrbitChess ranked beta':'OrbitChess casual','Site','chess.devorbit.co.za','Result',result,'White',game.whiteName??'Guest','Black',game.blackName??'Guest');
   const pgn=chess.pgn({maxWidth:80});
   return /(?:1-0|0-1|1\/2-1\/2|\*)\s*$/.test(pgn)?pgn:pgn+' '+result;
 }

@@ -11,12 +11,19 @@ const other = side => side==='w'?'b':'w';
 
 /** Single-process, bounded casual guest lobby. Never trusts a client board,
  * player color, room ID, move legality, or result. No identities/media. */
-function createLobby({now=()=>performance.now(), chooseWhite=()=>randomInt(2)===0, maxSessions=128,maxRooms=48, maxQueue=64, queueMs=120_000, queueLeaseMs=10_000, disconnectMs=90_000, sessionMs=30*60_000, retentionMs=5*60_000, gameMs=2*60*60_000, readyMs=20_000, drawCooldownMs=20_000}={}){
-  const sessions=new Map(), games=new Map(), queue=new Map();
+function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>randomInt(2)===0, maxSessions=128,maxRooms=48, maxQueue=64, queueMs=120_000, queueLeaseMs=10_000, disconnectMs=90_000, sessionMs=30*60_000, retentionMs=5*60_000, gameMs=2*60*60_000, readyMs=20_000, drawCooldownMs=20_000}={}){
+  const sessions=new Map(), games=new Map(), queue=new Map(), accountSessions=new Map();
+  function snapshot(g){return {id:g.id,whiteId:g.ranked?.whiteId,blackId:g.ranked?.blackId,format:g.format,fen:g.chess.fen(),moves:g.chess.history(),result:g.result};}
+  function persistResult(g){
+    if(!g.ranked||!g.result||g.saved)return;
+    try{accounts.finish(snapshot(g));g.saved=true;}catch{g.saved=false;}
+  }
+  function durableMove(g){if(g.ranked){try{accounts.checkpoint(snapshot(g));}catch{/* final transaction retries complete history */}}}
+  function removeSession(id){const s=sessions.get(id);if(s?.accountId&&accountSessions.get(s.accountId)===id)accountSessions.delete(s.accountId);queue.delete(id);sessions.delete(id);}
   const color=(game,id)=>game.white===id?'w':game.black===id?'b':null;
   const complete=(game,reason,winner=null)=>{
     if(game.result)return;
-    game.result={reason,winner}; game.finishedAt=now();game.drawOffer=null;game.premoves={w:null,b:null};game.revision++;
+    game.result={reason,winner}; game.finishedAt=now();game.drawOffer=null;game.premoves={w:null,b:null};game.revision++;persistResult(game);
   };
   function settleClock(g,time){
     if(!g.clock||g.result||g.startedAt===null)return;
@@ -39,28 +46,42 @@ function createLobby({now=()=>performance.now(), chooseWhite=()=>randomInt(2)===
         else if(wGone||bGone)complete(g,'disconnected',wGone&&bGone?null:wGone?'b':'w');
         else if(time-g.startedAt>=gameMs)complete(g,'time-limit');
       }
+      if(g.result)persistResult(g);
       if(g.result&&time-g.finishedAt>=retentionMs){
         for(const p of [g.white,g.black]){const s=sessions.get(p);if(s?.gameId===id)s.gameId=null;}
         games.delete(id);
       }
     }
     for(const [id,s] of sessions){
-      if(time-s.lastSeen>=sessionMs&&!s.gameId){queue.delete(id);sessions.delete(id);}
+      if(time-s.lastSeen>=sessionMs&&!s.gameId)removeSession(id);
     }
   }
   function pair(){
     for(const format of Object.keys(FORMATS)){
-      const candidates=[...queue].filter(([,entry])=>entry.format===format).map(([id])=>id);
-      while(candidates.length>=2&&games.size<maxRooms){
-        const a=candidates.shift(),b=candidates.shift();queue.delete(a);queue.delete(b);
-        const sa=sessions.get(a),sb=sessions.get(b);
-        if(!sa||!sb||sa.gameId||sb.gameId)continue;
-        const id=randomBytes(18).toString('base64url'),[white,black]=chooseWhite()?[a,b]:[b,a];
-        const time=now(),control=FORMATS[format];
-        games.set(id,{id,white,black,format,chess:new Chess(),revision:0,pairedAt:time,
-          startedAt:control?null:time,turnStartedAt:time,ready:new Set(),clock:control?{w:control.baseMs,b:control.baseMs,incrementMs:control.incrementMs}:null,
-          result:null,finishedAt:null,lastMove:null,drawOffer:null,premoves:{w:null,b:null},lastOffer:{w:-Infinity,b:-Infinity}});
-        sa.gameId=id;sb.gameId=id;
+      for(const registered of [false,true]){
+        if(registered&&!accounts)continue;
+        const candidates=[...queue].filter(([id,entry])=>entry.format===format&&!!sessions.get(id)?.accountId===registered).map(([id])=>id);
+        while(candidates.length>=2&&games.size<maxRooms){
+          const a=candidates.shift(),b=candidates.shift(),sa=sessions.get(a),sb=sessions.get(b);
+          if(!sa||!sb||sa.gameId||sb.gameId){queue.delete(a);queue.delete(b);continue;}
+          if(registered&&sa.accountId===sb.accountId){queue.delete(b);continue;}
+          const id=randomBytes(18).toString('base64url'),[white,black]=chooseWhite()?[a,b]:[b,a];
+          const time=now(),control=FORMATS[format],chess=new Chess();
+          const wa=sessions.get(white),ba=sessions.get(black);
+          let ranked=null;
+          if(registered){
+            if(!control){queue.delete(a);queue.delete(b);continue;}
+            try{
+              ranked={whiteId:wa.accountId,blackId:ba.accountId,white:accounts.getUser(wa.accountId).handle,black:accounts.getUser(ba.accountId).handle};
+              accounts.begin({id,whiteId:ranked.whiteId,blackId:ranked.blackId,format,fen:chess.fen()});
+            }catch{break; /* storage unavailable: retain queue, never silently rate a guest game */}
+          }
+          queue.delete(a);queue.delete(b);
+          games.set(id,{id,white,black,format,chess,revision:0,pairedAt:time,ranked,saved:false,
+            startedAt:control?null:time,turnStartedAt:time,ready:new Set(),clock:control?{w:control.baseMs,b:control.baseMs,incrementMs:control.incrementMs}:null,
+            result:null,finishedAt:null,lastMove:null,drawOffer:null,premoves:{w:null,b:null},lastOffer:{w:-Infinity,b:-Infinity}});
+          sa.gameId=id;sb.gameId=id;
+        }
       }
     }
   }
@@ -77,8 +98,8 @@ function createLobby({now=()=>performance.now(), chooseWhite=()=>randomInt(2)===
   }
   function view(id,s){
     const g=s.gameId?games.get(s.gameId):null, side=g&&color(g,id);
-    if(g&&side){settleClock(g,now());return {state:'game',game:{id:g.id,color:side,fen:g.chess.fen(),turn:g.chess.turn(),revision:g.revision,moves:g.chess.history(),lastMove:g.lastMove,result:g.result,format:g.format,
-      ready:g.startedAt!==null||g.ready.has(side),clock:g.clock?{...g.clock,running:g.startedAt!==null&&!g.result}:null,drawOffer:g.drawOffer,premove:g.premoves[side]}};}
+    if(g&&side){settleClock(g,now());persistResult(g);return {state:'game',game:{id:g.id,color:side,fen:g.chess.fen(),turn:g.chess.turn(),revision:g.revision,moves:g.chess.history(),lastMove:g.lastMove,result:g.result,format:g.format,
+      ready:g.startedAt!==null||g.ready.has(side),clock:g.clock?{...g.clock,running:g.startedAt!==null&&!g.result}:null,drawOffer:g.drawOffer,premove:g.premoves[side],...(g.ranked?{ranked:true,whiteName:g.ranked.white,blackName:g.ranked.black,saved:g.saved}:{} )}};}
     if(queue.has(id))return {state:'waiting',format:queue.get(id).format};
     return {state:'idle'};
   }
@@ -86,13 +107,42 @@ function createLobby({now=()=>performance.now(), chooseWhite=()=>randomInt(2)===
     sweep();
     if(sessions.size>=maxSessions)throw new LobbyError('Online lobby is full. Try again shortly.',503);
     const token=randomBytes(32).toString('base64url'),id=keyOf(token);
-    sessions.set(id,{lastSeen:now(),gameId:null});
+    sessions.set(id,{lastSeen:now(),gameId:null,accountId:null});
     return {token};
   }
+  function attachAccount(token,accountId){
+    sweep();
+    if(!accounts||!tokenPattern.test(token)||!accountId)throw new LobbyError('Sign in again.',401);
+    const id=keyOf(token),existing=sessions.get(id);
+    if(existing){if(existing.accountId!==accountId)throw new LobbyError('Invalid account session.',401);return;}
+    const previous=accountSessions.get(accountId),old=previous&&sessions.get(previous);
+    if(old){
+      // A new valid account login may resume the same game. The old credential
+      // has already been revoked by the account store.
+      const g=old.gameId&&games.get(old.gameId);
+      if(g){if(g.white===previous)g.white=id;if(g.black===previous)g.black=id;}
+      const entry=queue.get(previous);if(entry){queue.delete(previous);queue.set(id,entry);}
+      sessions.delete(previous);sessions.set(id,old);old.lastSeen=now();
+    }else{
+      if(sessions.size>=maxSessions)throw new LobbyError('Online lobby is full. Try again shortly.',503);
+      sessions.set(id,{lastSeen:now(),gameId:null,accountId});
+    }
+    accountSessions.set(accountId,id);
+  }
+  function signOutAccount(token,accountId){
+    sweep();
+    if(!accountSessions.has(accountId))return;
+    attachAccount(token,accountId);
+    const id=keyOf(token),s=sessions.get(id),g=s?.gameId&&games.get(s.gameId);
+    if(g&&!g.result)throw new LobbyError('Finish or resign your active game before signing out.',409);
+    removeSession(id);
+  }
+  function accountOf(token){return tokenPattern.test(token)?sessions.get(keyOf(token))?.accountId:undefined;}
   function status(token){sweep();const {id,s}=auth(token);pair();return view(id,s);}
   function join(token,body={}){
     sweep();const {id,s}=auth(token);
-    const format=body.format??'untimed';if(typeof format!=='string'||!Object.hasOwn(FORMATS,format))throw new LobbyError('Choose a supported time format.');
+    const format=body.format??(s.accountId?'rapid':'untimed');if(typeof format!=='string'||!Object.hasOwn(FORMATS,format))throw new LobbyError('Choose a supported time format.');
+    if(s.accountId&&format==='untimed')throw new LobbyError('Choose a timed format.');
     if(s.gameId){const g=gameFor(id,s);if(!g.result)return view(id,s);s.gameId=null;}
     if(queue.has(id)&&queue.get(id).format!==format)queue.delete(id);
     if(!queue.has(id)){
@@ -144,7 +194,7 @@ function createLobby({now=()=>performance.now(), chooseWhite=()=>randomInt(2)===
     const played=g.chess.move({from:legal.from,to:legal.to,...(legal.promotion?{promotion:legal.promotion}:{})});
     if(g.clock){g.clock[side]+=g.clock.incrementMs;g.turnStartedAt=now();}
     if(g.drawOffer&&g.drawOffer.by!==side)g.drawOffer=null;
-    g.lastMove={from:played.from,to:played.to};g.revision++;
+    g.lastMove={from:played.from,to:played.to};g.revision++;durableMove(g);
     if(g.chess.isCheckmate())complete(g,'checkmate',other(g.chess.turn()));
     else if(g.chess.isDraw())complete(g,'draw');
     else if(g.chess.history().length>=400)complete(g,'move-limit');
@@ -201,6 +251,6 @@ function createLobby({now=()=>performance.now(), chooseWhite=()=>randomInt(2)===
     return view(id,s);
   }
   function resign(token){sweep();const {id,s}=auth(token);const g=gameFor(id,s);settleClock(g,now());if(!g.result)complete(g,'resigned',other(color(g,id)));return view(id,s);}
-  return {createSession,status,join,cancel,ready,move,premove,draw,resign,sweep,hasSession:token=>tokenPattern.test(token)&&sessions.has(keyOf(token))};
+  return {createSession,attachAccount,signOutAccount,accountOf,status,join,cancel,ready,move,premove,draw,resign,sweep,hasSession:token=>tokenPattern.test(token)&&sessions.has(keyOf(token))};
 }
 module.exports={createLobby,LobbyError,tokenPattern,keyOf,FORMATS};

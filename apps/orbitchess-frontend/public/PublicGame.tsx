@@ -2,7 +2,7 @@ import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {Chess,type Square as ChessSquare} from 'chess.js';
 import Link from '../link';
 import {useRouter} from '../navigation';
-import {command,newSession,readToken,saveToken,PublicError,publicApi,checkPublicHealth,formatName,type TimeFormat,type State,type Game,type Color} from './publicClient';
+import {command,newSession,readToken,saveToken,readAccountToken,saveAccountToken,accountGame,PublicError,publicApi,checkPublicHealth,formatName,type TimeFormat,type State,type Game,type Color} from './publicClient';
 import {AnalysisPanel,EvaluationBar,replay,download} from './AnalysisPanel';
 import {emptyReview,gradeClass,type ReviewData,type Evaluation} from './reviewModel';
 import {VariationPanel} from './VariationPanel';
@@ -16,13 +16,17 @@ export function formatClock(ms:number){const t=Math.max(0,ms);if(t<10000){const 
 function resultText(game:Game){
   if(!game.result)return '';
   const {reason,winner}=game.result;
+  if(reason==='server-restart')return 'Game aborted · Server restarted';
+  if(reason==='not-ready')return 'Game aborted · Players not ready';
+  if(reason==='time-limit'||reason==='move-limit'||reason==='disconnected'&&winner===null)return 'Game ended · No rated result';
   const reasonText:Record<string,string>={checkmate:'Checkmate',draw:'Draw',resigned:'Resignation',disconnected:'Connection timeout','time-limit':'Session time limit','move-limit':'Move limit',timeout:'Time expired',agreement:'Draw agreed','not-ready':'Players not ready'};
   const outcome=winner===null?'Draw':winner===game.color?'You won':'You lost';
   return outcome+' · '+(reasonText[reason]||reason);
 }
 
-export function PublicGame({requestedFormat='rapid'}:{requestedFormat?:TimeFormat}){
+export function PublicGame({requestedFormat='rapid',mode='guest',archiveId}:{requestedFormat?:TimeFormat;mode?:'guest'|'ranked';archiveId?:string}){
   const router=useRouter();
+  const ranked=mode==='ranked',backPath=ranked?'/account':'/';
   const [state,setState]=useState<State>({state:'idle'}),[phase,setPhase]=useState<'starting'|'ready'|'failed'>('starting');
   const [error,setError]=useState(''),[online,setOnline]=useState(false),[busy,setBusy]=useState(false);
   const [selected,setSelected]=useState<ChessSquare|null>(null),[promotion,setPromotion]=useState<{from:ChessSquare;to:ChessSquare;queued?:{gameId:string;ply:number;revision:number};local?:boolean}|null>(null);
@@ -44,19 +48,26 @@ export function PublicGame({requestedFormat='rapid'}:{requestedFormat?:TimeForma
   },[]);
   const report=useCallback((e:unknown)=>{
     setError(e instanceof Error?e.message:'Could not reach the chess server.');
-    if(e instanceof PublicError&&e.status===401){token.current='';saveToken('');setPhase('failed');}
+    if(e instanceof PublicError&&e.status===401){token.current='';(ranked?saveAccountToken:saveToken)('');setPhase('failed');}
     if(e instanceof PublicError&&e.status===0)setOnline(false);
-  },[]);
+  },[ranked]);
   const connect=useCallback(async()=>{
     if(running.current||!publicApi)return;
     running.current=true;const generation=++epoch.current;setPhase('starting');setError('');
     try{
+      if(archiveId){
+        const key=readAccountToken();if(!key)throw new PublicError('Sign in to review saved games.',401);
+        const saved=await accountGame(key,archiveId),chess=replay(saved.moves,saved.moves.length),played=chess.history({verbose:true}),last=played[played.length-1];
+        if(mounted.current&&generation===epoch.current){apply({state:'game',game:{id:saved.id,color:saved.color,fen:saved.fen,turn:chess.turn(),revision:0,moves:saved.moves,lastMove:last?{from:last.from,to:last.to}:null,result:{reason:saved.reason,winner:saved.winner},format:saved.format,clock:null,ranked:true,whiteName:saved.white,blackName:saved.black,saved:true}});setPhase('ready');}
+        return;
+      }
       if(!await checkPublicHealth(requestedFormat))throw new PublicError('The timed chess server is offline or updating. Please retry shortly.',503);
-      let key=readToken()||token.current;
+      let key=(ranked?readAccountToken():readToken())||token.current;
+      if(ranked&&!key)throw new PublicError('Sign in to play ranked chess.',401);
       let current:State={state:'idle'};
       if(key){
         try{current=await command('status',key);}
-        catch(e){if(e instanceof PublicError&&e.status===401){key='';saveToken('');}else throw e;}
+        catch(e){if(!ranked&&e instanceof PublicError&&e.status===401){key='';saveToken('');}else throw e;}
       }
       if(!key){
         const result=await newSession();key=result.token;
@@ -65,14 +76,14 @@ export function PublicGame({requestedFormat='rapid'}:{requestedFormat?:TimeForma
       }
       if(!mounted.current||generation!==epoch.current)return;
       token.current=key;
-      if(current.state==='idle'||current.state==='waiting'&&current.format!==requestedFormat)current=await command('join',key,{format:requestedFormat});
+      if(current.state==='idle'||current.state==='waiting'&&current.format!==requestedFormat||ranked&&current.state==='game'&&!!current.game.result)current=await command('join',key,{format:requestedFormat});
       if(mounted.current&&generation===epoch.current){apply(current);setPhase('ready');}
     }catch(e){if(mounted.current&&generation===epoch.current){report(e);setPhase('failed');}}
     finally{running.current=false;}
-  },[apply,report,requestedFormat]);
+  },[apply,report,requestedFormat,ranked,archiveId]);
   useEffect(()=>{mounted.current=true;void connect();return()=>{mounted.current=false;if(pollTimer.current)clearTimeout(pollTimer.current);};},[connect]);
   useEffect(()=>{
-    if(phase!=='ready')return;
+    if(phase!=='ready'||archiveId)return;
     let stopped=false;
     async function poll(){
       if(stopped)return;
@@ -85,7 +96,7 @@ export function PublicGame({requestedFormat='rapid'}:{requestedFormat?:TimeForma
     }
     pollTimer.current=setTimeout(poll,1500);
     return()=>{stopped=true;if(pollTimer.current)clearTimeout(pollTimer.current);};
-  },[phase,apply,report]);
+  },[phase,apply,report,archiveId]);
   async function act(action:'join'|'cancel'|'move'|'resign'|'draw'|'premove',body:object={}){
     if(!token.current||running.current||busy)return;
     running.current=true;setBusy(true);setError('');const generation=++epoch.current;
@@ -93,7 +104,7 @@ export function PublicGame({requestedFormat='rapid'}:{requestedFormat?:TimeForma
       const result=await command(action,token.current,body);
       if(mounted.current&&generation===epoch.current){
         apply(result);setSelected(null);setPromotion(null);if(action==='join')setReviewPly(null);
-        if(action==='cancel'&&result.state==='idle')router.push('/');
+        if(action==='cancel'&&result.state==='idle')router.push(backPath);
       }
     }catch(e){if(mounted.current&&generation===epoch.current){report(e);setSelected(null);setPromotion(null);}}
     finally{running.current=false;if(mounted.current){setBusy(false);setPendingPremove(null);}}
@@ -105,7 +116,7 @@ export function PublicGame({requestedFormat='rapid'}:{requestedFormat?:TimeForma
   const legal=useMemo(()=>selected&&position?position.moves({square:selected,verbose:true}):[],[position,selected]);
   const replayedMoves=review&&position?position.history({verbose:true}):[];
   const lastMove=review?replayedMoves[replayedMoves.length-1]??null:game?.lastMove;
-  useEffect(()=>{setSelected(null);setPromotion(null);setReviewPly(null);setReviewData(emptyReview());setBranch([]);setExploring(false);setVariationEval(undefined);setMarks([]);setPreviewMark(null);},[game?.id]);
+  useEffect(()=>{setSelected(null);setPromotion(null);setReviewPly(archiveId&&game?game.moves.length:null);setReviewData(emptyReview());setBranch([]);setExploring(false);setVariationEval(undefined);setMarks([]);setPreviewMark(null);},[game?.id]);
   useEffect(()=>{
     if(!game||game.result){setSelected(null);setPromotion(null);return;}
     // Polling or a draw offer must not erase a user's in-progress drag/click.
@@ -204,20 +215,20 @@ export function PublicGame({requestedFormat='rapid'}:{requestedFormat?:TimeForma
   function quit(){
     if(game&&!game.result){if(window.confirm('Resign this game?'))void act('resign');}
     else if(state.state==='waiting')void act('cancel');
-    else router.push('/');
+    else router.push(backPath);
   }
   if(!publicApi)return <main className="public-wait"><h1>Play online on the official website</h1><a className="orbit-cta orbit-cta--primary" href="https://chess.devorbit.co.za/">Open OrbitChess</a></main>;
   return <main className="public-play">
-    <header className="public-play-header"><button type="button" onClick={quit} className="public-brand"><img src="/orbitchess-icon.svg" alt=""/><span>OrbitChess</span></button><span className="public-mode"><span className={'public-dot '+(online?'':'offline')}/> {game?formatName(game.format):formatName(requestedFormat)}</span><button type="button" className="orbit-cta" disabled={busy} onClick={quit}>Back</button></header>
+    <header className="public-play-header"><button type="button" onClick={quit} className="public-brand"><img src="/orbitchess-icon.svg" alt=""/><span>OrbitChess</span></button><span className="public-mode"><span className={'public-dot '+(online?'':'offline')}/> {archiveId?'Saved game':game?.ranked?'Ranked':ranked?'Ranked':'Guest'} · {game?formatName(game.format):formatName(requestedFormat)}</span><button type="button" className="orbit-cta" disabled={busy} onClick={quit}>Back</button></header>
     <div className="public-play-content">
       {error&&<p className="public-message public-error" role="alert">{error}</p>}
-      {phase==='starting'&&!game&&<section className="public-wait"><div className="public-spinner"/><h1>Connecting to OrbitChess…</h1><p>Connecting to the online game service. No private link required.</p><Link className="orbit-cta" href="/">Back to home</Link></section>}
-      {phase==='failed'&&<section className="public-wait"><h1>Online play is unavailable</h1><p>Retry the connection or come back when the server is available.</p><button className="orbit-cta orbit-cta--primary" onClick={connect}>Try again</button><Link className="orbit-cta" href="/">Back to home</Link></section>}
+      {phase==='starting'&&!game&&<section className="public-wait"><div className="public-spinner"/><h1>Connecting to OrbitChess…</h1><p>Connecting to the online game service. No private link required.</p><Link className="orbit-cta" href={backPath}>{ranked?'Player dashboard':'Back to home'}</Link></section>}
+      {phase==='failed'&&<section className="public-wait"><h1>Online play is unavailable</h1><p>Retry the connection or come back when the server is available.</p><button className="orbit-cta orbit-cta--primary" onClick={connect}>Try again</button><Link className="orbit-cta" href={backPath}>{ranked?'Player dashboard':'Back to home'}</Link></section>}
       {phase==='ready'&&state.state==='waiting'&&<section className="public-wait"><div className="public-spinner"/><p className="orbit-eyebrow">AUTOMATIC MATCHMAKING</p><h1>Finding your opponent…</h1><p>{formatName(state.format??requestedFormat)} · We'll start the board when another player chooses the same format.</p><button className="orbit-cta" onClick={()=>void act('cancel')} disabled={busy}>Cancel search</button></section>}
-      {phase==='ready'&&state.state==='idle'&&<section className="public-wait"><h1>Ready for a game?</h1><p>Your search ended. Start a new casual match.</p><button className="orbit-cta orbit-cta--primary" onClick={()=>void act('join',{format:requestedFormat})} disabled={busy}>Find an opponent</button></section>}
+      {phase==='ready'&&state.state==='idle'&&<section className="public-wait"><h1>Ready for a game?</h1><p>Your search ended. Start a new {ranked?'ranked':'casual'} match.</p><button className="orbit-cta orbit-cta--primary" onClick={()=>void act('join',{format:requestedFormat})} disabled={busy}>Find an opponent</button></section>}
       {phase==='ready'&&game&&position&&<div className="public-game-grid">
         <section className="public-board-zone">
-          <div className="public-player"><span className="public-avatar">♟</span><div><strong>Opponent</strong><small>{colorName(opponent)}</small></div>{clockLabel(opponent)??<span className={'public-turn '+(game.turn!==game.color&&!game.result?'active':'')}>{game.turn!==game.color&&!game.result?'To move':'Guest'}</span>}</div>
+          <div className="public-player"><span className="public-avatar">♟</span><div><strong>{game.ranked?(game.color==='w'?game.blackName:game.whiteName):'Opponent'}</strong><small>{colorName(opponent)}</small></div>{clockLabel(opponent)??<span className={'public-turn '+(game.turn!==game.color&&!game.result?'active':'')}>{game.turn!==game.color&&!game.result?'To move':'Guest'}</span>}</div>
           <div className={'public-board-wrap '+(review?'with-evaluation':'')}>{review&&<EvaluationBar evaluation={exploring?variationEval:reviewData.evaluations[reviewPly!]} flipped={game.color==='b'}/>}<div className="public-board-surface" onContextMenu={e=>e.preventDefault()} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={()=>{pointerStart.current=null;setPreviewMark(null);}}><div className="public-board" aria-label="Chessboard">
             {(game.color==='w'?ranks:ranks.split('').reverse().join('')).split('').flatMap((rank,row)=>(game.color==='w'?files:files.split('').reverse().join('')).split('').map((file,col)=>{
               const square=(file+rank) as ChessSquare;const piece=position.get(square);const target=(canMove||canExplore)&&legal.some(m=>m.to===square);const last=lastMove?.from===square||lastMove?.to===square;
@@ -228,7 +239,7 @@ export function PublicGame({requestedFormat='rapid'}:{requestedFormat?:TimeForma
               </button>;
             }))}
           </div><BoardArrows marks={previewMark?[...marks,previewMark]:marks} color={game.color}/></div></div>
-          <div className="public-player"><span className="public-avatar">♙</span><div><strong>You</strong><small>{colorName(game.color)} · {active&&game.turn===game.color?'Your move':'Guest'}</small></div>{clockLabel(game.color)??<span className={'public-turn '+(game.turn===game.color&&!game.result?'active':'')}>{game.turn===game.color&&!game.result?'Your move':'Guest'}</span>}</div>
+          <div className="public-player"><span className="public-avatar">♙</span><div><strong>{game.ranked?(game.color==='w'?game.whiteName:game.blackName):'You'}</strong><small>{colorName(game.color)} · {active&&game.turn===game.color?'Your move':game.ranked?'Player':'Guest'}</small></div>{clockLabel(game.color)??<span className={'public-turn '+(game.turn===game.color&&!game.result?'active':'')}>{game.turn===game.color&&!game.result?'Your move':'Guest'}</span>}</div>
           {!game.result&&<div className="public-actions">
             {displayedPremove&&<button className="orbit-cta premove-cancel" onClick={()=>void act('premove',{action:'cancel',gameId:game.id})} disabled={busy}>{pendingPremove?'Queuing…':'Cancel '+displayedPremove.from+'–'+displayedPremove.to}</button>}
             <button className="orbit-cta public-resign" onClick={quit} disabled={busy}>⚑ Resign</button>
@@ -236,11 +247,11 @@ export function PublicGame({requestedFormat='rapid'}:{requestedFormat?:TimeForma
           </div>}
           {!game.result&&game.drawOffer&&<div className="public-draw-offer" role="status">{game.drawOffer.by===game.color?<><span>Draw offered. Waiting for opponent.</span><button className="orbit-cta" disabled={busy} onClick={()=>void act('draw',{action:'withdraw',offerRevision:game.drawOffer!.revision})}>Withdraw</button></>:<><span>Opponent offers a draw.</span><button className="orbit-cta orbit-cta--primary" disabled={busy} onClick={()=>void act('draw',{action:'accept',offerRevision:game.drawOffer!.revision})}>Accept draw</button><button className="orbit-cta" disabled={busy} onClick={()=>void act('draw',{action:'decline',offerRevision:game.drawOffer!.revision})}>Decline</button></>}</div>}
           {review&&<div className="analysis-nav board-review-nav"><button aria-label="First position" onClick={()=>navigateReview(0)} disabled={reviewPly===0}>|‹</button><button aria-label="Previous position" onClick={()=>navigateReview(Math.max(0,reviewPly!-1))} disabled={reviewPly===0}>‹</button><span>{reviewPly}/{game.moves.length} plies{exploring?' · variation':''}</span><button aria-label="Next position" onClick={()=>navigateReview(Math.min(game.moves.length,reviewPly!+1))} disabled={reviewPly===game.moves.length}>›</button><button aria-label="Last position" onClick={()=>navigateReview(game.moves.length)} disabled={reviewPly===game.moves.length}>›|</button></div>}
-          {game.result&&<div className="public-actions"><button className="orbit-cta orbit-cta--primary" onClick={()=>navigateReview(game.moves.length)}>Review game</button><button className="orbit-cta" onClick={()=>download(game)}>Download PGN</button><button className="orbit-cta" onClick={()=>void act('join',{format:requestedFormat})} disabled={busy}>Play again</button></div>}
+          {game.result&&<div className="public-actions"><button className="orbit-cta orbit-cta--primary" onClick={()=>navigateReview(game.moves.length)}>Review game</button><button className="orbit-cta" onClick={()=>download(game)}>Download PGN</button><button className="orbit-cta" onClick={()=>archiveId?router.push('/play?mode=ranked&format='+game.format):void act('join',{format:requestedFormat})} disabled={busy}>Play again</button></div>}
           {promotion&&<div className="public-promotion"  role="group" aria-label="Choose promotion"><span>Promote to</span>{(['q','r','b','n'] as const).map(piece=><button key={piece} aria-label={'Promote to '+pieceNames[piece]} onClick={()=>choosePromotion(piece)}><Piece color={selectColor??game.color} type={piece}/></button>)}<button onClick={()=>setPromotion(null)}>Cancel</button></div>}
         </section>
-        <aside className="public-game-info"><div className="orbit-eyebrow">{formatName(game.format)} · CASUAL</div><h1 aria-live="polite">{game.result?resultText(game):!online?'Reconnecting…':!active?'Starting clocks…':game.turn===game.color?'Your move':'Opponent’s move'}</h1><p>{game.result?'Review the game or find another opponent when ready.':!online?'The board will sync when the server reconnects.':!active?'Waiting for both players to connect. The clock starts automatically.':displayedPremove?'Premove '+(pendingPremove?'sending':'queued')+': '+displayedPremove.from+'–'+displayedPremove.to+'. It runs only if legal.':canPremove?'Click or drag your piece to queue one premove.':'Server-verified moves. Tap a piece and a legal square to play.'}</p><div className="public-history"><h2>Move history</h2>{game.moves.length?<ol>{Array.from({length:Math.ceil(game.moves.length/2)},(_,i)=><li key={i}><span>{i+1}.</span>{game.result?<><button className={reviewPly===i*2+1?'review-move active':'review-move'} onClick={()=>navigateReview(i*2+1)}>{game.moves[i*2]}{reviewData.grades[i*2+1]&&<span title={reviewData.grades[i*2+1].grade} className={'grade move-grade '+gradeClass(reviewData.grades[i*2+1].grade)}>{reviewData.grades[i*2+1].symbol}</span>}</button>{game.moves[i*2+1]?<button className={reviewPly===i*2+2?'review-move active':'review-move'} onClick={()=>navigateReview(i*2+2)}>{game.moves[i*2+1]}{reviewData.grades[i*2+2]&&<span title={reviewData.grades[i*2+2].grade} className={'grade move-grade '+gradeClass(reviewData.grades[i*2+2].grade)}>{reviewData.grades[i*2+2].symbol}</span>}</button>:<span>—</span>}</>:<><span>{game.moves[i*2]}</span><span>{game.moves[i*2+1]||'—'}</span></>}</li>)}</ol>:<p>Make the first move.</p>}</div>
-          {game.result?(reviewPly!==null?(exploring?<VariationPanel moves={game.moves} basePly={reviewPly} branch={branch} onEvaluation={setVariationEval} onEngineMove={uci=>addVariation(uci.slice(0,2) as ChessSquare,uci.slice(2,4) as ChessSquare,uci[4] as 'q'|'r'|'b'|'n'|undefined)} onUndo={()=>{setBranch(old=>old.slice(0,-1));setVariationEval(undefined);setSelected(null);setPromotion(null);setMarks([]);}} onClear={()=>{setBranch([]);setVariationEval(undefined);setSelected(null);setPromotion(null);setMarks([]);}} onExit={()=>navigateReview(reviewPly)}/>:<><button className="orbit-cta variation-start" onClick={()=>{setExploring(true);setBranch([]);setVariationEval(undefined);}}>Explore alternative moves</button><small className="review-shortcuts">Move either side to explore. Right-drag draws arrows; ↑ start · ↓ end · ← previous · → next.</small><AnalysisPanel game={game} ply={reviewPly} onPly={navigateReview} data={reviewData} onData={setReviewData}/></>):<p className="public-note">Review the finished match or download the PGN to save moves before leaving.</p>):<p className="public-note">No camera, microphone, chat or ranking in this public beta. Guest sessions are temporary; IP addresses are used for rate limiting. Private video play is separate.</p>}
+        <aside className="public-game-info"><div className="orbit-eyebrow">{formatName(game.format)} · {game.ranked?'RANKED BETA':'CASUAL'}</div><h1 aria-live="polite">{game.result?resultText(game):!online?'Reconnecting…':!active?'Starting clocks…':game.turn===game.color?'Your move':'Opponent’s move'}</h1><p>{game.result?(game.ranked?(game.saved?'Saved to your game history. You can return to your dashboard.':'Game finished. Save the PGN if history is not yet available.'):'Review the game or find another opponent when ready.'):!online?'The board will sync when the server reconnects.':!active?'Waiting for both players to connect. The clock starts automatically.':displayedPremove?'Premove '+(pendingPremove?'sending':'queued')+': '+displayedPremove.from+'–'+displayedPremove.to+'. It runs only if legal.':canPremove?'Click or drag your piece to queue one premove.':'Server-verified moves. Tap a piece and a legal square to play.'}</p><div className="public-history"><h2>Move history</h2>{game.moves.length?<ol>{Array.from({length:Math.ceil(game.moves.length/2)},(_,i)=><li key={i}><span>{i+1}.</span>{game.result?<><button className={reviewPly===i*2+1?'review-move active':'review-move'} onClick={()=>navigateReview(i*2+1)}>{game.moves[i*2]}{reviewData.grades[i*2+1]&&<span title={reviewData.grades[i*2+1].grade} className={'grade move-grade '+gradeClass(reviewData.grades[i*2+1].grade)}>{reviewData.grades[i*2+1].symbol}</span>}</button>{game.moves[i*2+1]?<button className={reviewPly===i*2+2?'review-move active':'review-move'} onClick={()=>navigateReview(i*2+2)}>{game.moves[i*2+1]}{reviewData.grades[i*2+2]&&<span title={reviewData.grades[i*2+2].grade} className={'grade move-grade '+gradeClass(reviewData.grades[i*2+2].grade)}>{reviewData.grades[i*2+2].symbol}</span>}</button>:<span>—</span>}</>:<><span>{game.moves[i*2]}</span><span>{game.moves[i*2+1]||'—'}</span></>}</li>)}</ol>:<p>Make the first move.</p>}</div>
+          {game.result?(reviewPly!==null?(exploring?<VariationPanel moves={game.moves} basePly={reviewPly} branch={branch} onEvaluation={setVariationEval} onEngineMove={uci=>addVariation(uci.slice(0,2) as ChessSquare,uci.slice(2,4) as ChessSquare,uci[4] as 'q'|'r'|'b'|'n'|undefined)} onUndo={()=>{setBranch(old=>old.slice(0,-1));setVariationEval(undefined);setSelected(null);setPromotion(null);setMarks([]);}} onClear={()=>{setBranch([]);setVariationEval(undefined);setSelected(null);setPromotion(null);setMarks([]);}} onExit={()=>navigateReview(reviewPly)}/>:<><button className="orbit-cta variation-start" onClick={()=>{setExploring(true);setBranch([]);setVariationEval(undefined);}}>Explore alternative moves</button><small className="review-shortcuts">Move either side to explore. Right-drag draws arrows; ↑ start · ↓ end · ← previous · → next.</small><AnalysisPanel game={game} ply={reviewPly} onPly={navigateReview} data={reviewData} onData={setReviewData}/></>):<p className="public-note">Review the finished match or download the PGN to save moves before leaving.</p>):<p className="public-note">{game.ranked?'Ranked beta. Games and provisional Elo are saved for registered accounts. Chat, camera and microphone are not enabled.':'No camera, microphone, chat or ranking in this guest beta. Guest sessions are temporary; IP addresses are used for rate limiting. Private video play is separate.'}</p>}
         </aside>
       </div>}
     </div>
