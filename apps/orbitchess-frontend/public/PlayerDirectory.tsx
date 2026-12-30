@@ -3,10 +3,9 @@ import Link from '../link';
 import {readAccountToken,formatName,timeFormats,type TimeFormat, type Rating} from './publicClient';
 import {directorySearch,directoryProfile,friendAction,challengeAction,type PublicPlayer,type DirectoryProfile, type Relationship} from './socialClient';
 import './social.css';
+import {PlayerHubHeader} from './PlayerHub';
 
-export function SocialHeader(){
- return <header className="account-header"><Link className="public-brand" href="/"><img src="/orbitchess-icon.svg" alt=""/>OrbitChess</Link><Link className="orbit-cta" href="/players">Players</Link><Link className="orbit-cta" href="/leaderboard">Leaderboard</Link><Link className="orbit-cta" href="/dashboard">Dashboard</Link><Link className="orbit-cta" href="/account">Account</Link></header>;
-}
+export function SocialHeader(){return <PlayerHubHeader/>;}
 export function Presence({online}:{online:boolean|null}){
  return online===null?null:<span className={'social-presence '+(online?'online':'offline')}><i aria-hidden="true"/>{online?'Online':'Offline'}</span>;
 }
