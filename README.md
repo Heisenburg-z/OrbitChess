@@ -7,7 +7,7 @@ An independent DevOrbit Build chess project, forked from [Chessroulette](https:/
 
 **Play:** [chess.devorbit.co.za](https://chess.devorbit.co.za/) · **Community:** [DevOrbit Build](https://build.devorbit.co.za/)
 
-OrbitChess's public guest chess uses server-verified timed matchmaking. The independent ranked beta adds verified accounts, provisional Elo, private saved games and match text chat. Practice against local Stockfish bots, solve [daily puzzles and tactical training](docs/PUZZLES.md), analyze completed games and explore hypothetical lines. Richer account and community features may be available according to the deployed lobby capabilities. Private camera/microphone chess remains a trusted-device pilot; public stranger media and external Bot Arena are future features.
+OrbitChess's public guest chess uses server-verified timed matchmaking. The independent ranked beta adds verified accounts, provisional Elo, private saved games and match text chat. Practice against local Stockfish bots, solve [daily puzzles and tactical training](docs/PUZZLES.md), analyze completed games and explore hypothetical lines. Richer account and community features may be available according to the deployed lobby capabilities. Private camera/microphone chess remains a trusted-device pilot; public stranger media remains a future feature. The separate [Bot Arena developer pilot](docs/bot-arena.md) is opt-in and disabled by default.
 
 ## Developers: start here
 
@@ -42,7 +42,7 @@ For private chess/video development follow [LOCAL.md](docs/LOCAL.md), which uses
 - [Contributor handbook](docs/CONTRIBUTOR_HANDBOOK.md) and [roadmap](docs/ROADMAP.md)
 - [Local private testing](docs/LOCAL.md), [hosted frontend](docs/HOSTED.md), [public play](docs/PUBLIC_PLAY.md)
 - [Player accounts and SQLite backup](docs/ACCOUNTS.md), [email verification and Stockfish bots](docs/EMAIL_AND_BOTS.md), [ranked chat and safety](docs/RANKED_CHAT.md)
-- [Account security and recovery](docs/ACCOUNT_SECURITY.md)
+- [Account security and recovery](docs/ACCOUNT_SECURITY.md), [Bot Arena API and rollout](docs/bot-arena.md)
 
 Operational deployment, mail and tunnel setup is for the maintainer, not a contributor prerequisite.
 

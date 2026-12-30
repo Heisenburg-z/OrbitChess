@@ -17,7 +17,7 @@ function normalizeEmail(email){if(typeof email!=='string')throw new LobbyError('
 function maskedEmail(email){if(!email)return null;const [local,domain]=email.split('@');return local.slice(0,1)+'***@'+domain;}
 /** Server-derived zero-sum provisional Elo; only rated completed registered games. */
 function elo(white,black,result){const score=result==='w'?1:result==='b'?0:.5;const expected=1/(1+10**((black-white)/400));const delta=Math.round(32*(score-expected));return {white:white+delta,black:black-delta};}
-function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMail=null,sendResetMail=null,google=null,verificationKey=randomBytes(32)}={}){
+function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMail=null,sendResetMail=null,google=null,verificationKey=randomBytes(32),botArenaEnabled=false}={}){
  const db=new DatabaseSync(filename);
  db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
  CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, handle TEXT NOT NULL UNIQUE COLLATE NOCASE, salt BLOB NOT NULL, password BLOB NOT NULL, created INTEGER NOT NULL);
@@ -221,6 +221,8 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
    return {...viewRow(row,id),moves:JSON.parse(row.moves),fen:row.fen,white:row.white_handle,black:row.black_handle};
  }
  const social=require('./social.cjs').openSocial(db,{now,safety,profile,history,game});
- return {social,register,login,authenticate,authenticatePending,resend,verify,logout,getUser,profile,begin,checkpoint,finish,history,game,safety,authSecurity,mailConfigured:!!sendVerificationMail,close:()=>db.close()};
+ let botArena=null;
+ if(botArenaEnabled){try{botArena=require('./bot-arena.cjs').openBotArena(db,{now});}catch{console.error('Bot Arena unavailable; human account services remain active.');}}
+ return {botArena,social,register,login,authenticate,authenticatePending,resend,verify,logout,getUser,profile,begin,checkpoint,finish,history,game,safety,authSecurity,mailConfigured:!!sendVerificationMail,close:()=>db.close()};
 }
 module.exports={openAccounts,elo,groupOf};

@@ -246,3 +246,6 @@
 .public-match-row strong{overflow-wrap:anywhere}.head-matchup{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.5rem;align-items:center;text-align:center;margin:1rem 0}.head-matchup>span{font-size:.7rem;color:var(--orbit-muted);font-weight:800}
 .head-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}.head-stats>div{display:grid;gap:.25rem;padding:.8rem .5rem;background:#203a30;border-radius:8px;text-align:center;min-width:0}.head-stats strong{color:#b8f3d3;font-size:1.65rem}.head-stats small{font-size:.72rem;color:var(--orbit-muted);overflow-wrap:anywhere}
 @media(max-width:430px){.public-match-row{grid-template-columns:minmax(0,1fr) auto;gap:.4rem}.public-match-row>.orbit-cta{grid-column:1/-1;justify-self:start}.head-stats>div{padding:.65rem .25rem}}
+
+/* The developer arena card fills the remaining row without a narrow orphan. */
+.lobby-arena-card{grid-column:1/-1}
