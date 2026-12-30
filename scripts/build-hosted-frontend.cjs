@@ -48,6 +48,7 @@ async function main(){
   for(const color of ['w','b'])for(const piece of ['P','N','B','R','Q','K']){const name=color+piece+'.svg';fs.copyFileSync(path.join(src,'components/Chessboard/assets/pieces',name),path.join(pieces,name));}
   fs.copyFileSync(path.join(root,'LICENSE'),path.join(out,'LICENSE.txt'));
   fs.writeFileSync(path.join(out,'index.html'),'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="description" content="OrbitChess, the open-source DevOrbit Build chess community."><title>OrbitChess | Make your next move</title><link rel="icon" href="/orbitchess-icon.svg"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/app.css"></head><body><div id="root"></div><script defer src="/app.js"></script></body></html>');
+  fs.writeFileSync(path.join(out,'opening-data.json'),JSON.stringify(require('./build-opening-data.cjs').buildOpeningData()));
   require('./copy-postgame-engine.cjs')(out);
   console.log('OrbitChess static frontend ready: dist/orbitchess-frontend');
 }

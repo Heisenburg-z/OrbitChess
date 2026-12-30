@@ -21,6 +21,7 @@ import { AccountPage } from './public/AccountPage';
 import { PublicGame } from './public/PublicGame';
 import { HomeLobby } from './public/HomeLobby';
 import { PuzzlesPage } from './public/PuzzlesPage';
+import { OpeningLab } from './public/OpeningLab';
 import { PlayerDirectory } from './public/PlayerDirectory';
 import { LeaderboardPage } from './public/LeaderboardPage';
 import { PlayerDashboardExtras } from './public/PlayerDashboardExtras';
@@ -78,6 +79,7 @@ function App() {
   if(path==='/video')return <VideoChess/>;
   if(path==='/arena')return <BotArenaPage/>;
   if(path==='/puzzles')return <PuzzlesPage/>;
+  if(path==='/openings')return <OpeningLab/>;
   if(path==='/account')return <AccountPage/>;
   if(path==='/dashboard')return <PlayerDashboardExtras/>;
   if(path==='/leaderboard')return <LeaderboardPage/>;
