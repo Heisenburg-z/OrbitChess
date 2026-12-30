@@ -48,7 +48,11 @@ The script opts in to the exact HTTPS frontend origin and leaves the local
 auth/relay secrets unchanged. On each authorized device, connect Tailscale,
 visit `https://chess.devorbit.co.za`, choose **Private tester access** and enter
 the existing private HTTPS server address (from `tailscale serve status`).
-The address is held in browser session storage, never sent to Vercel. The
+Select **Use private server**. A visible connection check calls the existing
+private matchmaking endpoint without joining any queue. The address is saved
+only after the private API returns its expected validation response, and is held
+in browser session storage, never sent to Vercel. If the check fails, the form
+keeps the address and offers a direct link for diagnosing Tailscale and HTTPS. The
 browser connects directly to the local HTTPS/Socket.IO gateway via Tailscale;
 video uses the existing private TURN relay. If a browser asks for permission
 to access the private network, allow it only for your own test.

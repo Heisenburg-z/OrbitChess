@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import Header from '@app/components/Header/Header';
 import Footer from '@app/components/Footer';
@@ -11,6 +11,8 @@ import { JoinOrCreateRoom } from '@app/modules/Room/components/JoinOrCreateRoom'
 import { configureHostedBackend } from '@app/modules/LocalAccess/hostedClient';
 import { usePathname, useSearchParams } from './navigation';
 import Link from './link';
+import { checkPrivateServer, reachabilityError } from './privateAccess';
+import { normalizePrivateAddress } from '@app/modules/LocalAccess/origin';
 
 const key = 'orbit-private-backend';
 const meetupParams = {activity:'meetup'} as const;
@@ -25,17 +27,39 @@ function App() {
   const [draft, setDraft] = useState(backend);
   const [open, setOpen] = useState(!!backend);
   const [error, setError] = useState('');
-  function connect(e: React.FormEvent) {
+  const [checking, setChecking] = useState(false);
+  const [verified, setVerified] = useState(false);
+  const [fallback, setFallback] = useState('');
+  const pending = useRef(false);
+  async function connect(e: React.FormEvent) {
     e.preventDefault();
+    if (pending.current) return;
+    setError(''); setFallback('');
+    let value: string;
     try {
-      const value = draft.trim().replace(/\/$/, '');
-      if (!value) throw new Error('Enter your private server address.');
+      value = normalizePrivateAddress(draft, process.env.NEXT_PUBLIC_ORBITCHESS_TEST_HOSTED === 'true');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid server address.');
+      return;
+    }
+    setDraft(value); setChecking(true); pending.current = true;
+    try {
+      await checkPrivateServer(value);
       configureHostedBackend(value);
       try { sessionStorage.setItem(key, value); } catch {}
-      setBackend(value); setError('');
-    } catch (err) { setError(err instanceof Error ? err.message : 'Invalid server address.'); }
+      setBackend(value); setVerified(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : reachabilityError);
+      setFallback(value);
+    } finally {
+      pending.current = false; setChecking(false);
+    }
   }
-  function clear() { configureHostedBackend(); try { sessionStorage.removeItem(key); } catch {} setBackend(''); setDraft(''); }
+  function clear() {
+    configureHostedBackend();
+    try { sessionStorage.removeItem(key); } catch {}
+    setBackend(''); setDraft(''); setVerified(false); setError(''); setFallback('');
+  }
   const room = path.match(/^\/room\/a\/meetup\/([a-z0-9_-]{1,100})$/i);
   const join = path.match(/^\/room\/join\/([a-z0-9_-]{1,100})$/i);
   if (backend && (path === '/room/find' || path === '/room/new' || room || join)) {
@@ -52,22 +76,26 @@ function App() {
     <Header showOnboarding />
     <MainHomeSection hostedAccess={
       <div className="orbit-home__actions hosted-access">
-        <p className="hosted-status">{backend ? 'Private tester mode' : 'Public multiplayer is in preparation.'}</p>
+        <p className="hosted-status" role="status">{backend ? (verified ? 'Private server reached. Ready to connect to a game.' : 'Private tester mode') : 'Public multiplayer is in preparation.'}</p>
         {path !== '/' && !backend && <p className="orbit-home__note">Configure your authorized private server to open a room.</p>}
         {backend ? <div>
           <Link className="orbit-cta orbit-cta--primary" href="/room/find">Connect</Link>
           <Link className="orbit-cta" href="/room/new?activity=meetup&star=1">Private match</Link>
           <button type="button" className="orbit-cta" onClick={clear}>Disconnect server</button>
         </div> : <div>
-          <button type="button" className="orbit-cta orbit-cta--primary" onClick={() => setOpen(v => !v)} aria-expanded={open}>Private tester access</button>
+          <button type="button" className="orbit-cta orbit-cta--primary" onClick={() => { if (!checking) setOpen(v => !v); }} disabled={checking} aria-expanded={open}>Private tester access</button>
           <a className="orbit-cta" href="https://github.com/Heisenburg-z/OrbitChess">Explore the project</a>
         </div>}
-        {open && !backend && <form onSubmit={connect} className="hosted-form">
+        {open && !backend && <form onSubmit={connect} className="hosted-form" noValidate>
           <label htmlFor="server-address">Your private HTTPS server address</label>
-          <input id="server-address" type="url" autoComplete="off" spellCheck={false} placeholder="https://device.tailnet.ts.net:8443" value={draft} onChange={e => setDraft(e.target.value)} required />
-          <p>Connect Tailscale first. The address stays in this browser session; the public site does not proxy your local server.</p>
-          <button className="orbit-cta" type="submit">Use private server</button>
-          {error && <p role="alert">{error}</p>}
+          <input id="server-address" type="text" inputMode="url" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} placeholder="https://device.tailnet.ts.net:8443" value={draft} onChange={e => { setDraft(e.target.value); setError(''); setFallback(''); }} disabled={checking} aria-invalid={!!error} aria-describedby="private-server-hint private-server-feedback" />
+          <p id="private-server-hint">Connect Tailscale first. The address stays in this browser session; the public site does not proxy your local server.</p>
+          <button className="orbit-cta orbit-cta--primary" type="submit" disabled={checking} aria-busy={checking}>{checking ? 'Checking private server…' : 'Use private server'}</button>
+          <div id="private-server-feedback" className="hosted-feedback" role="status" aria-live="polite">
+            {checking && <p>Connecting to your Ubuntu server. If prompted, allow local network access.</p>}
+            {error && <p className="hosted-error" role="alert">{error}</p>}
+            {fallback && <a href={fallback} target="_blank" rel="noreferrer">Open your private server directly ↗</a>}
+          </div>
         </form>}
       </div>
     } />
