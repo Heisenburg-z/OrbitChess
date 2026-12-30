@@ -28,7 +28,7 @@ jobs:
       - run: corepack yarn@1.22.22 tsc-web
       - run: corepack yarn@1.22.22 tsc --noEmit -p apps/orbitchess-frontend/tsconfig.json
       - run: corepack yarn@1.22.22 test --runInBand
-      - run: node --test scripts/{matchmaking,local-video,private-turn,mobile-layout,movex-sync,hosted-gateway,hosted-access,review-model,practice-position,puzzle-model}.test.cjs
+      - run: node --test scripts/{matchmaking,local-video,private-turn,mobile-layout,movex-sync,hosted-gateway,hosted-access,review-model,practice-position,puzzle-model,player-hub}.test.cjs
       - run: npm ci --prefix deploy/public --no-audit --no-fund
       - run: npm test --prefix deploy/public
       - run: corepack yarn@1.22.22 vercel-build

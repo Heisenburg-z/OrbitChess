@@ -4,8 +4,12 @@ import {SavedMatchRow} from './PlayerLinks';
 import {GoogleAction,PasswordRecovery,completeGoogleCallback} from './AuthExtras';
 import {accountUnblock,accountCapability,accountRegister,accountLogin,accountProfile,accountHistory,accountLogout,accountVerify,accountResend,readAccountToken,saveAccountToken,readPendingVerification,savePendingVerification,PublicError,timeFormats,formatName,type PlayerProfile,type PendingVerification,type VerifiedAccount,type SavedGame,type TimeFormat} from './publicClient';
 
+import {PlayerHubHeader,HubPanel,HubTabs,PlayerHandle,useHubSection} from './PlayerHub';
+
+const accountTabs=[{id:'play',label:'Ranked play'},{id:'history',label:'Game history'},{id:'settings',label:'Settings'}] as const;
 const categoryNames={bullet:'Bullet',blitz:'Blitz',rapid:'Rapid',classical:'Classical'} as const;
 export function AccountPage(){
+ const {active,select}=useHubSection('/account',accountTabs,'play');
  const [profile,setProfile]=useState<PlayerProfile|null>(null),[games,setGames]=useState<SavedGame[]>([]),[nextOffset,setNextOffset]=useState<number|null>(null);
  const [available,setAvailable]=useState<boolean|null>(null),[mailConfigured,setMailConfigured]=useState(false),[pending,setPending]=useState<PendingVerification|null>(readPendingVerification),[email,setEmail]=useState(''),[code,setCode]=useState(''),[registering,setRegistering]=useState(false),[handle,setHandle]=useState(''),[password,setPassword]=useState('');
  const [publicSignupAvailable,setPublicSignupAvailable]=useState(false),[publicProfile,setPublicProfile]=useState(true);
@@ -53,8 +57,8 @@ export function AccountPage(){
    try{const h=await accountHistory(token.current,nextOffset);setGames(old=>[...old,...h.games.filter(g=>!old.some(x=>x.id===g.id))]);setNextOffset(h.nextOffset);}
    catch(e){report(e);}finally{setBusy(false);}
  }
- return <main className="account-shell">
-   <header className="account-header"><Link className="public-brand" href="/"><img src="/orbitchess-icon.svg" alt=""/>OrbitChess</Link><Link className="orbit-cta" href="/">Guest chess</Link><Link className="orbit-cta" href="/bots">Practice bots</Link><Link className="orbit-cta" href="/players">Players</Link>{profile&&<Link className="orbit-cta orbit-cta--primary" href="/dashboard">Player dashboard</Link>}{profile&&<button className="orbit-cta" disabled={busy} onClick={signOut}>Sign out</button>}</header>
+ return <main className="account-shell player-account">
+   <PlayerHubHeader onSignOut={profile?signOut:undefined} busy={busy}/>
    {error&&<p className="public-message public-error" role="alert">{error}</p>}
    {available===null?<section className="public-wait"><div className="public-spinner"/><h1>Loading player accounts…</h1></section>:!available?<section className="public-wait"><h1>Player accounts are coming online</h1><p>Guest chess is still available. Try again once the account service has been upgraded.</p><button className="orbit-cta" onClick={()=>void startup()} disabled={busy}>Retry</button></section> :recovering?<PasswordRecovery onBack={()=>{setRecovering(false);setError('');setPassword('');}}/>:pending?<section className="account-auth">
      <div><p className="orbit-eyebrow">SECURE YOUR ACCOUNT</p><h1>Verify your email</h1><p>{pending.email?'We need to confirm '+pending.email+' before you can access ranked chess and your player history.':'Add your email address to unlock your existing account and keep your progress.'}</p>{pending.delivery==='sent'&&<p className="account-success" role="status">Verification code sent. It expires in 15 minutes; check your spam folder too.</p>}{pending.delivery==='failed'&&<p role="alert">Code delivery failed. Request another code when email service is available.</p>}{!mailConfigured&&<p role="status">Email sending is not configured yet. Guest chess and practice bots still work.</p>}</div>
@@ -73,18 +77,26 @@ export function AccountPage(){
      <button className="account-switch" onClick={()=>{setRegistering(v=>!v);setPublicProfile(true);setHandle('');setError('');setPassword('');setEmail('');}} disabled={busy}>{registering?'Already have an account? Sign in':'New player? Create an account'}</button>
      <Link className="orbit-cta" href="/">Continue as guest</Link>
    </section>:<>
-    <section className="account-intro"><div><p className="orbit-eyebrow">PLAYER DASHBOARD · EMAIL VERIFIED</p><h1>{profile.handle}</h1><p>Your ratings and saved games. Visit the player dashboard for rating progression, friends and privacy.</p></div><span className="account-avatar">{profile.handle.slice(0,2).toUpperCase()}</span></section>
+    <section className="account-intro player-hub-identity"><div><p className="orbit-eyebrow">PLAYER ACCOUNT · EMAIL VERIFIED</p><PlayerHandle handle={profile.handle}/><p>Choose a ranked game, review your matches, and manage your account.</p></div><span className="account-avatar">{profile.handle.slice(0,2).toUpperCase()}</span></section>
+    <HubTabs prefix="account" label="Account sections" tabs={accountTabs} active={active} onSelect={select}/>
+    <HubPanel prefix="account" id="play" active={active}>
     <div className="rating-grid">{profile.ratings.map(r=><article key={r.category}><span>{categoryNames[r.category]}</span><strong>{r.elo}</strong><small>{r.played} rated · {r.wins} W / {r.draws} D / {r.losses} L</small></article>)}</div>
     <div className="account-panels"><section className="account-panel"><h2>Ranked play</h2><p>Match with registered players in a separate queue. Blitz 3+0 and 3+2 share a rating category. Text chat with safety controls; no video or audio.</p>
      <div className="public-formats" role="group" aria-label="Ranked time format">{(Object.entries(timeFormats) as [TimeFormat,(typeof timeFormats)[TimeFormat]][]).map(([id,f])=><button key={id} aria-pressed={id===format} onClick={()=>setFormat(id)}><strong>{f.label}</strong><span>{f.time}</span></button>)}</div>
      <Link className="orbit-cta orbit-cta--primary" href={'/play?mode=ranked&format='+format}>Play ranked</Link></section>
     <section className="account-panel"><span className="orbit-eyebrow">PLANNED</span><h2>Social chess</h2><p>Camera, microphone and chat with other signed-in players. Public access will follow a controlled media and safety pilot.</p><button className="orbit-cta" disabled>Coming later</button></section></div>
+    </HubPanel>
+    <HubPanel prefix="account" id="settings" active={active}>
+    <section className="account-panel player-overview-actions"><div><h2>Profile privacy</h2><p>Control your public profile, game history and online status.</p></div><Link className="orbit-cta" href="/dashboard?tab=privacy">Privacy settings</Link></section>
     {profile.blockedPlayers!==undefined&&<section className="account-panel account-blocks"><h2>Blocked players</h2><p>Blocked players cannot message you or be matched with you.</p>{profile.chatSuspended&&<p className="account-hint">Your chat access is suspended. Chess remains available.</p>}{profile.blockedPlayers.length?<ul>{profile.blockedPlayers.map(name=><li key={name}><strong>{name}</strong><button className="orbit-cta" disabled={busy} onClick={()=>{setBusy(true);setError('');void accountUnblock(token.current,name).then(result=>setProfile(old=>old?{...old,blockedPlayers:result.blockedPlayers}:old)).catch(report).finally(()=>setBusy(false));}}>Unblock</button></li>)}</ul>:<p className="account-empty">No blocked players.</p>}</section>}
     {googleAvailable&&<section className="account-panel"><h2>Account security</h2>{profile.googleLinked?<p>Google account linked. You can use Google or your OrbitChess password to sign in.</p>:<><p>Link your Google account using the same verified email address. Your username, ratings and game history stay unchanged.</p><GoogleAction intent="link" token={token.current} disabled={busy} onError={report}/></>}</section>}
+    </HubPanel>
+    <HubPanel prefix="account" id="history" active={active}>
     <section className="account-panel account-history"><div className="account-history-heading"><div><h2>Game history</h2><p>Review a saved match and analyze it with Stockfish anytime.</p></div><button className="orbit-cta" disabled={busy} onClick={()=>{setBusy(true);void load(token.current).catch(report).finally(()=>setBusy(false));}}>Refresh</button></div>
      {games.length?<div className="account-game-list">{games.map(g=><SavedMatchRow key={g.id} game={g}/>)}</div>:<p className="account-empty">No saved games yet. Start a ranked match to build your history.</p>}
      {nextOffset!==null&&<button className="orbit-cta" onClick={()=>void next()} disabled={busy}>Load more</button>}
     </section>
+    </HubPanel>
    </>}
  </main>;
 }
