@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { isPrivateTestOrigin } from '@app/modules/LocalAccess/origin';
-import { createSignalHub, type Signal } from '@app/modules/LocalVideo/signaling';
+import { createSignalHub, type Signal, type SignalStatus } from '@app/modules/LocalVideo/signaling';
+import { privateTurnConfiguration } from '@app/modules/LocalVideo/turn';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -96,10 +97,22 @@ export async function POST(req: NextRequest) {
     hub().leave(identity);
     return json({ status: 'closed' }, 403);
   }
-  if (action === 'join') return json(hub().join(identity, opponent));
+  // Relay mode is explicit and local-only. If configured incorrectly, fail
+  // closed instead of falling back to a direct connection unexpectedly.
+  const relayEnabled = process.env.ORBITCHESS_PRIVATE_TURN === 'true';
+  const rtcConfig = relayEnabled ? privateTurnConfiguration(
+    process.env.ORBITCHESS_TURN_IP, process.env.ORBITCHESS_TURN_SECRET, token
+  ) : null;
+  if (relayEnabled && !rtcConfig) return json({ error: 'Private relay is not configured; run configure-relay.sh.' }, 503);
+  const withRelay = (state: SignalStatus) => json(
+    state.status === 'ready' && rtcConfig ? { ...state, rtcConfig } : state
+  );
+  // TURN credentials are issued only after both exact room participants
+  // explicitly joined the video call, never on the homepage or preview.
+  if (action === 'join') return withRelay(hub().join(identity, opponent));
   if (action === 'poll' && typeof body.after === 'number' &&
       Number.isSafeInteger(body.after) && body.after >= 0) {
-    return json(hub().poll(identity, body.after));
+    return withRelay(hub().poll(identity, body.after));
   }
   if (action === 'signal' && typeof body.callId === 'string' && tokenPattern.test(body.callId)) {
     const signal = parseSignal(body.signal);

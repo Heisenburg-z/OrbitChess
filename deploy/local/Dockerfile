@@ -11,5 +11,6 @@ WORKDIR /app
 COPY package.json yarn.lock ./
 RUN corepack yarn@1.22.22 install --frozen-lockfile --non-interactive
 COPY . .
+RUN node scripts/patch-movex.cjs
 ENV DATABASE_URL=file:/data/orbitchess.db
 RUN mkdir -p /data && corepack yarn@1.22.22 prisma generate --schema apps/chessroulette-web/prisma/schema.prisma

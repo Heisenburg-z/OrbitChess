@@ -5,7 +5,7 @@ import type { Signal, SignalStatus } from './signaling';
 
 type Kind = 'video' | 'audio';
 type Phase = 'idle' | 'waiting' | 'connecting' | 'connected';
-type Session = { token: string; after: number; callId?: string; role?: 'offerer' | 'answerer'; pendingCandidates: RTCIceCandidateInit[]; connectTimer?: ReturnType<typeof setTimeout> };
+type Session = { token: string; after: number; callId?: string; role?: 'offerer' | 'answerer'; pendingCandidates: RTCIceCandidateInit[]; connectTimer?: ReturnType<typeof setTimeout>; relay?: boolean };
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 function PlayerVideo({ stream, muted, label }: { stream: MediaStream; muted: boolean; label: string }) {
@@ -78,6 +78,7 @@ export function LocalVideoPanel({ roomId, userId }: { roomId: string; userId: st
       connection.ontrack = null;
       connection.onicecandidate = null;
       connection.onconnectionstatechange = null;
+      connection.onicecandidateerror = null;
       connection.close();
     }
     senders.current = {};
@@ -191,21 +192,38 @@ export function LocalVideoPanel({ roomId, userId }: { roomId: string; userId: st
     }
   }
 
-  async function openPeer(session: Session, role: 'offerer' | 'answerer') {
+  async function openPeer(session: Session, role: 'offerer' | 'answerer', rtcConfig?: RTCConfiguration) {
     if (!active(session)) return;
-    // No third-party STUN/TURN server. This test uses a trusted local network.
-    const connection = new RTCPeerConnection({ iceServers: [], bundlePolicy: 'max-bundle' });
+    // Use an explicitly configured private Tailscale TURN relay; otherwise
+    // retain the original direct-only local mode. No third-party STUN/TURN.
+    session.relay = rtcConfig?.iceTransportPolicy === 'relay';
+    const connection = new RTCPeerConnection(rtcConfig ?? { iceServers: [], bundlePolicy: 'max-bundle' });
     pc.current = connection;
     setPhase('connecting');
-    session.connectTimer = setTimeout(() => fail(session, 'Direct video could not connect. Keep both devices on the same Wi-Fi; chess is still available.'), 30000);
+    session.connectTimer = setTimeout(() => fail(session, session.relay
+      ? 'Private relay did not connect. Check the TURN service and that both devices are on Tailscale.'
+      : 'Direct video could not connect. Enable the private TURN relay; chess is still available.'), 45000);
     connection.onconnectionstatechange = () => {
       if (!active(session)) return;
       if (connection.connectionState === 'connected') {
         if (session.connectTimer) clearTimeout(session.connectTimer);
         setPhase('connected');
+        setNotice('');
       }
-      if (['failed', 'disconnected', 'closed'].includes(connection.connectionState)) {
+      if (connection.connectionState === 'disconnected') {
+        // Short mobile/Wi-Fi interruptions should not instantly stop a call.
+        setPhase('connecting');
+        setNotice('Video interrupted; reconnecting…');
+        if (session.connectTimer) clearTimeout(session.connectTimer);
+        session.connectTimer = setTimeout(() => fail(session, 'Video connection ended. Chess is still available.'), 8000);
+      }
+      if (['failed', 'closed'].includes(connection.connectionState)) {
         fail(session, 'Video connection ended. Chess is still available.');
+      }
+    };
+    connection.onicecandidateerror = () => {
+      if (active(session) && session.relay && connection.connectionState !== 'connected') {
+        setNotice('Trying the private relay. Check Tailscale if it does not connect.');
       }
     };
     connection.ontrack = event => {
@@ -274,7 +292,7 @@ export function LocalVideoPanel({ roomId, userId }: { roomId: string; userId: st
           if (!session.callId) {
             session.callId = state.callId;
             session.role = state.role;
-            await openPeer(session, state.role);
+            await openPeer(session, state.role, state.rtcConfig);
           }
           if (state.callId !== session.callId) throw new Error('Video call changed.');
           for (const message of state.messages) {
