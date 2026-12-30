@@ -1,0 +1,17 @@
+services:
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel","--no-autoupdate","run","--token-file","/run/secrets/orbitchess_token"]
+    user: "${ORBIT_TUNNEL_UID:?Run configure-tunnel.sh}:${ORBIT_TUNNEL_GID:?Run configure-tunnel.sh}"
+    secrets:
+      - orbitchess_token
+    depends_on: [lobby]
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+secrets:
+  orbitchess_token:
+    file: ./.secrets/tunnel-token

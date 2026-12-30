@@ -1,0 +1,108 @@
+'use strict';
+const { randomBytes, createHash, randomInt } = require('node:crypto');
+const { Chess } = require('chess.js');
+const keyOf = token => createHash('sha256').update(token).digest('hex');
+const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
+const squarePattern = /^[a-h][1-8]$/;
+class LobbyError extends Error { constructor(message,status=400){super(message);this.status=status;} }
+const other = side => side==='w'?'b':'w';
+
+/** Single-process, bounded casual guest lobby. Never trusts a client board,
+ * player color, room ID, move legality, or result. No identities/media. */
+function createLobby({now=Date.now, chooseWhite=()=>randomInt(2)===0, maxSessions=128,maxRooms=48, maxQueue=64, queueMs=120_000, queueLeaseMs=10_000, disconnectMs=90_000, sessionMs=30*60_000, retentionMs=5*60_000, gameMs=2*60*60_000}={}){
+  const sessions=new Map(), games=new Map(), queue=new Map();
+  const color=(game,id)=>game.white===id?'w':game.black===id?'b':null;
+  const complete=(game,reason,winner=null)=>{
+    if(game.result)return;
+    game.result={reason,winner}; game.finishedAt=now();game.revision++;
+  };
+  function sweep(){
+    const time=now();
+    for(const [id,entry] of queue){
+      const s=sessions.get(id);
+      if(!s||time-entry.joinedAt>=queueMs||time-s.lastSeen>=queueLeaseMs){queue.delete(id);}
+    }
+    for(const [id,g] of games){
+      if(!g.result){
+        const w=sessions.get(g.white), b=sessions.get(g.black);
+        const wGone=!w||time-w.lastSeen>=disconnectMs;
+        const bGone=!b||time-b.lastSeen>=disconnectMs;
+        if(wGone||bGone)complete(g,'disconnected',wGone&&bGone?null:wGone?'b':'w');
+        else if(time-g.startedAt>=gameMs)complete(g,'time-limit');
+      }
+      if(g.result&&time-g.finishedAt>=retentionMs){
+        for(const p of [g.white,g.black]){const s=sessions.get(p);if(s?.gameId===id)s.gameId=null;}
+        games.delete(id);
+      }
+    }
+    for(const [id,s] of sessions){
+      if(time-s.lastSeen>=sessionMs&&!s.gameId){queue.delete(id);sessions.delete(id);}
+    }
+  }
+  function pair(){
+    while(queue.size>=2 && games.size<maxRooms){
+      const [a,b]=queue.keys(); queue.delete(a); queue.delete(b);
+      const sa=sessions.get(a), sb=sessions.get(b);
+      if(!sa||!sb||sa.gameId||sb.gameId)continue;
+      const id=randomBytes(18).toString('base64url');
+      const [white,black]=chooseWhite()?[a,b]:[b,a];
+      games.set(id,{id,white,black,chess:new Chess(),revision:0,startedAt:now(),result:null,finishedAt:null,lastMove:null});
+      sa.gameId=id; sb.gameId=id;
+    }
+  }
+  function auth(token){
+    if(typeof token!=='string'||!tokenPattern.test(token))throw new LobbyError('Session expired. Start a new game.',401);
+    const id=keyOf(token);const s=sessions.get(id);
+    if(!s)throw new LobbyError('Session expired. Start a new game.',401);
+    s.lastSeen=now(); return {id,s};
+  }
+  function gameFor(id,s){
+    const game=s.gameId?games.get(s.gameId):null;
+    if(!game||!color(game,id))throw new LobbyError('No active game.',409);
+    return game;
+  }
+  function view(id,s){
+    const g=s.gameId?games.get(s.gameId):null, side=g&&color(g,id);
+    if(g&&side)return {state:'game',game:{id:g.id,color:side,fen:g.chess.fen(),turn:g.chess.turn(),revision:g.revision,moves:g.chess.history(),lastMove:g.lastMove,result:g.result}};
+    if(queue.has(id))return {state:'waiting'};
+    return {state:'idle'};
+  }
+  function createSession(){
+    sweep();
+    if(sessions.size>=maxSessions)throw new LobbyError('Online lobby is full. Try again shortly.',503);
+    const token=randomBytes(32).toString('base64url'),id=keyOf(token);
+    sessions.set(id,{lastSeen:now(),gameId:null});
+    return {token};
+  }
+  function status(token){sweep();const {id,s}=auth(token);pair();return view(id,s);}
+  function join(token){
+    sweep();const {id,s}=auth(token);
+    if(s.gameId){const g=gameFor(id,s);if(!g.result)return view(id,s);s.gameId=null;}
+    if(!queue.has(id)){
+      if(queue.size>=maxQueue)throw new LobbyError('Online queue is full. Try again shortly.',503);
+      queue.set(id,{joinedAt:now()});
+    }
+    pair();return view(id,s);
+  }
+  function cancel(token){sweep();const {id,s}=auth(token);queue.delete(id);return view(id,s);}
+  function move(token,body){
+    sweep();const {id,s}=auth(token);const g=gameFor(id,s),side=color(g,id);
+    if(g.result)throw new LobbyError('This game has ended.',409);
+    if(!Number.isInteger(body.revision)||body.revision!==g.revision)throw new LobbyError('Board changed. Refresh the position and retry.',409);
+    if(g.chess.turn()!==side)throw new LobbyError('It is not your turn.',409);
+    if(typeof body.from!=='string'||typeof body.to!=='string'||!squarePattern.test(body.from)||!squarePattern.test(body.to)||
+      (body.promotion!==undefined&&!['q','r','b','n'].includes(body.promotion)))throw new LobbyError('Invalid move.');
+    const legal=g.chess.moves({square:body.from,verbose:true}).find(m=>m.to===body.to&&(m.promotion??undefined)===(body.promotion??undefined));
+    if(!legal)throw new LobbyError('Illegal move.');
+    const played=g.chess.move({from:body.from,to:body.to,...(body.promotion?{promotion:body.promotion}:{})});
+    if(!played)throw new LobbyError('Illegal move.');
+    g.lastMove={from:played.from,to:played.to};g.revision++;
+    if(g.chess.isCheckmate())complete(g,'checkmate',other(g.chess.turn()));
+    else if(g.chess.isDraw())complete(g,'draw');
+    else if(g.chess.history().length>=400)complete(g,'move-limit');
+    return view(id,s);
+  }
+  function resign(token){sweep();const {id,s}=auth(token);const g=gameFor(id,s);if(!g.result)complete(g,'resigned',other(color(g,id)));return view(id,s);}
+  return {createSession,status,join,cancel,move,resign,sweep,hasSession:token=>tokenPattern.test(token)&&sessions.has(keyOf(token))};
+}
+module.exports={createLobby,LobbyError,tokenPattern,keyOf};
