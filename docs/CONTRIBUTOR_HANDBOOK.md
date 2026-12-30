@@ -208,9 +208,9 @@ Guest browser B -> POST /v1/session -> separate token
 A -> POST /v1/join {format:"rapid"} -> waiting
 B -> POST /v1/join {format:"rapid"} -> game (paired)
 A -> POST /v1/status -> same game ID, opposite color
-A + B -> POST /v1/ready -> server starts clocks
-White -> POST /v1/move {from:"e2",to:"e4",revision:N}
-Server: membership, turn, clock, legal move and revision checks
+A + B -> POST /v1/ready {gameId} -> server starts clocks
+White -> POST /v1/move {gameId,from:"e2",to:"e4",revision:N}
+Server: membership, game identity, turn, clock, legal move and revision checks
 Server -> new FEN + SAN history + revision N+1
 Black -> POST /v1/status -> synchronized position
 ... continue until checkmate, draw, resignation, timeout etc ...

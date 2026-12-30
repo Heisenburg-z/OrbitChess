@@ -75,9 +75,9 @@ test('friendly challenge acceptance pairs exactly once; friend match archive vis
   const accept=()=>s.social.challenge(b.id,{action:'accept',id:challenge.id},(from,to,f)=>l.friendGame(from,to,f));
   const r=accept();assert.throws(accept,/not found/);assert.equal(l.getFriendGame(a.id).id,r.gameId);assert.equal(l.getFriendGame(b.id).id,r.gameId);assert.equal(l.getFriendGame(c.id),null);
   assert.equal(l.status(a.token).game.friendly,true);assert.equal(l.status(b.token).game.ranked,true);assert.equal(l.status(c.token).state,'idle');
-  l.ready(a.token);l.ready(b.token);let g=l.status(a.token).game;
-  g=l.move(a.token,{from:'e2',to:'e4',revision:g.revision}).game;
-  g=l.move(b.token,{from:'e7',to:'e5',revision:g.revision}).game;l.resign(b.token);
+  l.ready(a.token,{gameId:r.gameId});l.ready(b.token,{gameId:r.gameId});let g=l.status(a.token).game;
+  g=l.move(a.token,{gameId:g.id,from:'e2',to:'e4',revision:g.revision}).game;
+  g=l.move(b.token,{gameId:g.id,from:'e7',to:'e5',revision:g.revision}).game;l.resign(b.token,{gameId:g.id});
   assert.equal(s.game(a.id,g.id).status,'unrated');assert.equal(s.game(a.id,g.id).friendly,true);assert.equal(s.profile(a.id).ratings.find(r=>r.category==='blitz').elo,1200);
   assert.equal(s.social.publicGame(null,{id:g.id}).friendly,true);assert.deepEqual(s.social.dashboard(a.id).progress.blitz,[]);
   const rated=completed(s,a,b,'blitz');assert.equal(s.social.dashboard(a.id).progress.blitz.length,2);assert.equal(s.social.dashboard(a.id).progress.blitz[1].rating,1216);

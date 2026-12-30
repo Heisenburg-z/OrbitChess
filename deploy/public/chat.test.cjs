@@ -8,7 +8,7 @@ const capture=new Map(),password='chat-test-passphrase-29';
 const store=(file=':memory:',opts={})=>openAccounts(file,{sendVerificationMail:async(email,code)=>capture.set(email,code),...opts});
 async function player(s,handle){const email=handle+'@example.invalid';const p=await s.register({handle,password,email});const a=s.verify(s.authenticatePending(p.pendingToken),{code:capture.get(email)});return {...a,id:s.authenticate(a.token)};}
 function attach(l,...players){for(const p of players)l.attachAccount(p.token,p.id);}
-function pair(l,a,b){l.join(a.token,{format:'rapid'});const id=l.join(b.token,{format:'rapid'}).game.id;l.ready(a.token);l.ready(b.token);return id;}
+function pair(l,a,b){l.join(a.token,{format:'rapid'});const id=l.join(b.token,{format:'rapid'}).game.id;l.ready(a.token,{gameId:id});l.ready(b.token,{gameId:id});return id;}
 const send=(l,p,id,text,n=1)=>l.chat(p.token,{action:'send',gameId:id,text,messageId:'message-test-'+String(n).padStart(8,'0')}).game.chat;
 
 test('chat is game-scoped, server derives sender, no board revision change, mute and block filter messages',async()=>{
@@ -32,7 +32,7 @@ test('chat is game-scoped, server derives sender, no board revision change, mute
   l.chat(b.token,{action:'block',gameId:id});assert.equal(l.status(b.token).game.chat.blocked,true);
   assert.equal(l.status(a.token).game.chat.blocked,false);assert.equal(l.status(a.token).game.chat.canSend,false);
   assert.deepEqual(l.status(b.token).game.chat.messages,[]);assert.throws(()=>send(l,a,id,'blocked',4),/unavailable/);
-  assert.equal(l.move(a.token,{from:'e2',to:'e4',revision:before}).game.moves.length,1,'block does not end or interrupt chess');
+  assert.equal(l.move(a.token,{gameId:id,from:'e2',to:'e4',revision:before}).game.moves.length,1,'block does not end or interrupt chess');
   const guest1=l.createSession().token,guest2=l.createSession().token;l.join(guest1,{format:'rapid'});const g=l.join(guest2,{format:'rapid'}).game;assert.equal(g.chat,undefined);
   assert.throws(()=>l.chat(guest1,{action:'report',gameId:g.id,reason:'spam'}),/verified/);
  }finally{s.close();}
@@ -54,7 +54,7 @@ test('reports, persistent blocks, operator review and suspension, compatible mat
   const cli=(...args)=>spawnSync(process.execPath,[path.join(__dirname,'moderate.cjs'),...args],{env:{...process.env,ORBIT_ACCOUNTS_DB:file},encoding:'utf8'});
   assert.equal(cli('list').status,0);assert.match(cli('show',row[0].id).stdout,/abusive synthetic text/);assert.equal(cli('suspend','bob','2').status,0);
   assert.equal(l.status(b.token).game.chat.suspended,true);assert.equal(cli('resolve',row[0].id).status,0);assert.equal(cli('restore','bob').status,0);
-  l.resign(b.token);assert.throws(()=>send(l,b,id,'after result',2),/unavailable/);
+  l.resign(b.token,{gameId:id});assert.throws(()=>send(l,b,id,'after result',2),/unavailable/);
   s.close();s=store(file,{now:()=>time});assert.deepEqual(s.profile(a.id).blockedPlayers,['bob']);
   l=createLobby({accounts:s,now:()=>clock,chooseWhite:()=>true});attach(l,a,b,c);
   l.join(a.token,{format:'rapid'});assert.equal(l.join(b.token,{format:'rapid'}).state,'waiting');
@@ -74,7 +74,7 @@ test('HTTP rejects guests, pending verification, expired accounts and cross-orig
   assert.equal((await req('chat',{},a.token,'https://evil.invalid')).status,403);
   assert.equal((await req('moderation/reports',{},a.token)).status,404);
   await req('join',{format:'rapid'},a.token);const paired=await req('join',{format:'rapid'},b.token).then(r=>r.json());
-  const id=paired.game.id;await req('ready',{},a.token);await req('ready',{},b.token);
+  const id=paired.game.id;await req('ready',{gameId:id},a.token);await req('ready',{gameId:id},b.token);
   assert.equal((await req('chat',{action:'send',gameId:id,text:'hi',messageId:'message-test-123456'},a.token)).status,200);
   const remote=await req('status',{},b.token).then(r=>r.json());assert.equal(remote.game.chat.messages[0].text,'hi');
   const login=await s.login({handle:'alice',password});

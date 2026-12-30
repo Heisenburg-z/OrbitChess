@@ -69,8 +69,8 @@ test('Google never links on email alone; explicit recent-password linkage preser
  const f=fixture(),a=await f.verified('alice'),b=await f.verified('bob'),aid=f.store.authenticate(a.token),bid=f.store.authenticate(b.token);
  try{
   const l=createLobby({accounts:f.store,chooseWhite:()=>true});l.attachAccount(a.token,aid);l.attachAccount(b.token,bid);
-  l.join(a.token,{format:'rapid'});l.join(b.token,{format:'rapid'});l.ready(a.token);l.ready(b.token);
-  let g=l.status(a.token).game;g=l.move(a.token,{from:'e2',to:'e4',revision:g.revision}).game;g=l.move(b.token,{from:'e7',to:'e5',revision:g.revision}).game;l.resign(b.token);
+  l.join(a.token,{format:'rapid'});const gameId=l.join(b.token,{format:'rapid'}).game.id;l.ready(a.token,{gameId});l.ready(b.token,{gameId});
+  let g=l.status(a.token).game;g=l.move(a.token,{gameId,from:'e2',to:'e4',revision:g.revision}).game;g=l.move(b.token,{gameId,from:'e7',to:'e5',revision:g.revision}).game;l.resign(b.token,{gameId});
   await assert.rejects(f.finish(await f.start('login',claims('alice@gmail.com'))),/existing OrbitChess/);
   await assert.rejects(f.start('link',claims('alice@gmail.com'),a.token,{password:'wrong'}),/Incorrect/);
   await assert.rejects(f.finish(await f.start('link',claims('bob@gmail.com'),a.token,{password}),a.token),/same verified email/);

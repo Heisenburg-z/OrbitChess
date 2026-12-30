@@ -21,11 +21,11 @@ test('exact-origin HTTP API: auth boundaries, legal sync, no roots/legacy routes
    const ga=(await(await req('/v1/status',{token:a})).json()).game;
    assert.equal(ga.id,gb.id);assert.notEqual(ga.color,gb.color);
    const white=ga.color==='w'?a:b,black=white===a?b:a;
-   assert.equal((await req('/v1/move',{token:black,body:{from:'e7',to:'e5',revision:0}})).status,409);
-   const move=(await(await req('/v1/move',{token:white,body:{from:'e2',to:'e4',revision:0}})).json()).game;
+   assert.equal((await req('/v1/move',{token:black,body:{gameId:ga.id,from:'e7',to:'e5',revision:0}})).status,409);
+   const move=(await(await req('/v1/move',{token:white,body:{gameId:ga.id,from:'e2',to:'e4',revision:0}})).json()).game;
    assert.equal((await(await req('/v1/status',{token:black})).json()).game.fen,move.fen);
-   assert.equal((await req('/v1/move',{token:black,body:{from:'e7',to:'e5',revision:0}})).status,409);
-   assert.equal((await req('/v1/resign',{token:black})).status,200);
+   assert.equal((await req('/v1/move',{token:black,body:{gameId:ga.id,from:'e7',to:'e5',revision:0}})).status,409);
+   assert.equal((await req('/v1/resign',{token:black,body:{gameId:ga.id}})).status,200);
    for(let i=0;i<5;i++)assert.equal((await req('/v1/session')).status,200);
    assert.equal((await req('/v1/session')).status,429);
  }finally{await new Promise(resolve=>server.close(resolve));}

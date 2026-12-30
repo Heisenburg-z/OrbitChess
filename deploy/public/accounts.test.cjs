@@ -63,12 +63,12 @@ test('guest and registered queues isolate, game finalization once, account login
    l.join(a.token,{format:'blitz3'});l.join(guest1,{format:'blitz3'});assert.equal(l.status(a.token).state,'waiting');assert.equal(l.status(guest1).state,'waiting');
    l.join(guest2,{format:'blitz3'});assert.equal(l.status(a.token).state,'waiting');assert.equal(l.status(guest1).game.ranked,undefined);
    const paired=l.join(b.token,{format:'blitz3'}).game;assert.equal(paired.ranked,true);assert.equal(paired.whiteName,'alice');assert.equal(l.status(a.token).game.id,paired.id);
-   l.ready(a.token);l.ready(b.token);
-   let g=l.status(a.token).game;g=l.move(a.token,{from:'e2',to:'e4',revision:g.revision}).game;
+   l.ready(a.token,{gameId:paired.id});l.ready(b.token,{gameId:paired.id});
+   let g=l.status(a.token).game;g=l.move(a.token,{gameId:g.id,from:'e2',to:'e4',revision:g.revision}).game;
    // A new valid login rebinds the original account game rather than occupying a second seat.
    const relogin=await store.login({handle:'alice',password});l.attachAccount(relogin.token,aid);
    assert.equal(l.status(relogin.token).game.id,paired.id);assert.equal(l.hasSession(a.token),false);
-   g=l.move(b.token,{from:'e7',to:'e5',revision:g.revision}).game;l.resign(b.token);g=l.status(relogin.token).game;
+   g=l.move(b.token,{gameId:g.id,from:'e7',to:'e5',revision:g.revision}).game;l.resign(b.token,{gameId:g.id});g=l.status(relogin.token).game;
    assert.equal(g.saved,true);assert.equal(g.result.winner,'w');assert.deepEqual(store.history(aid).games.map(x=>x.id),[g.id]);
    assert.equal(rating(store,aid,'blitz').elo,1216);assert.equal(rating(store,bid,'blitz').elo,1184);assert.equal(rating(store,aid,'bullet').elo,1200);
    store.finish({id:g.id,moves:g.moves,fen:g.fen,result:g.result});store.finish({id:g.id,moves:g.moves,fen:g.fen,result:g.result});
@@ -85,10 +85,10 @@ test('never-ready, early abort and restart are recorded without rating changes; 
  let store=testStore(file),time=0;
  try{
    const {a,b,aid,bid}=await players(store),l=createLobby({accounts:store,now:()=>time,readyMs:1000,chooseWhite:()=>true});
-   l.attachAccount(a.token,aid);l.attachAccount(b.token,bid);l.join(a.token,{format:'rapid'});let g=l.join(b.token,{format:'rapid'}).game;l.ready(a.token);
+   l.attachAccount(a.token,aid);l.attachAccount(b.token,bid);l.join(a.token,{format:'rapid'});let g=l.join(b.token,{format:'rapid'}).game;l.ready(a.token,{gameId:g.id});
    time=1001;g=l.status(a.token).game;assert.equal(g.result.reason,'not-ready');assert.equal(store.game(aid,g.id).status,'unrated');assert.equal(rating(store,aid).played,0);
-   l.join(a.token,{format:'rapid'});g=l.join(b.token,{format:'rapid'}).game;l.ready(a.token);l.ready(b.token);g=l.status(a.token).game;
-   g=l.move(a.token,{from:'e2',to:'e4',revision:g.revision}).game;
+   l.join(a.token,{format:'rapid'});g=l.join(b.token,{format:'rapid'}).game;l.ready(a.token,{gameId:g.id});l.ready(b.token,{gameId:g.id});g=l.status(a.token).game;
+   g=l.move(a.token,{gameId:g.id,from:'e2',to:'e4',revision:g.revision}).game;
    // Abrupt restart: one durable move remains reviewable, no Elo assigned.
    store.close();store=testStore(file);const archived=store.game(aid,g.id);assert.equal(archived.status,'aborted');assert.equal(archived.reason,'server-restart');assert.deepEqual(archived.moves,['e4']);
    assert.equal(rating(store,aid).elo,1200);assert.equal(rating(store,bid).played,0);assert.equal(store.history(aid).games.length,2);
