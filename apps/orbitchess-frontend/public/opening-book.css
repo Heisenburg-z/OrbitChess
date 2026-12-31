@@ -1,0 +1,17 @@
+/* Opening membership is intentionally separate from all Stockfish grades. */
+.book-move-badge{--book-ink:#28204a;display:inline-grid;place-items:center;flex:none;width:1.45rem;height:1.45rem;vertical-align:middle;background:#c8a9ff;color:var(--book-ink)!important;border:1px solid #e6d8ff;border-radius:6px;box-shadow:0 2px 5px #0005;pointer-events:none}
+.book-move-badge svg{width:76%;height:76%;display:block}
+.book-move-board{position:absolute;top:1px;left:1px;z-index:5;width:clamp(16px,4vw,25px);height:clamp(16px,4vw,25px);border-radius:5px}
+.book-move-strip,.book-move-count{width:1.65rem;height:1.65rem}
+.opening-book-summary{display:grid;gap:.5rem;min-width:0;padding:.68rem;border:1px solid #7157a0;border-radius:9px;background:linear-gradient(115deg,#302a46,#192e29);color:var(--orbit-text);margin:.3rem 0}
+.opening-book-name,.opening-book-current{display:flex;gap:.55rem;align-items:flex-start;min-width:0}.opening-book-name>div,.opening-book-current>div{display:grid;gap:.2rem;min-width:0;flex:1}
+.opening-book-name .opening-eco{min-width:2.1rem;text-align:center;flex:none;border-radius:5px;border:1px solid #a78cdf;background:#3d3158;color:#e9dcff;font-size:.72rem;font-weight:850;padding:.25rem}
+.opening-book-summary small{font-size:.68rem!important;color:#d4c4eb!important;line-height:1.35}.opening-book-name small{font-weight:800;letter-spacing:.05em}
+.opening-book-summary strong{font-size:.91rem;line-height:1.28;overflow-wrap:anywhere}.opening-book-current strong{color:#dfceff}
+.opening-book-summary a{font-size:.75rem;color:#d6c0ff;text-decoration:underline;overflow-wrap:anywhere}
+.book-move-label,.book-move-list{display:inline-flex;align-items:center;gap:.28rem;min-width:0;flex-wrap:wrap}
+.book-move-list{justify-content:flex-start}.book-move-list .book-move-badge,.book-move-list .move-grade-badge{flex:none}
+.public-history .review-move{flex-wrap:wrap}.public-history .review-move .book-move-list{gap:.2rem}
+.study-tree-move .book-move-list{justify-content:flex-start}
+.opening-moves .orbit-cta{display:inline-flex;align-items:center;gap:.22rem}
+@media(max-width:360px){.book-move-inline{width:1.18rem;height:1.18rem}.public-history .review-move .book-move-list{gap:.12rem}.opening-book-summary{padding:.55rem}}
