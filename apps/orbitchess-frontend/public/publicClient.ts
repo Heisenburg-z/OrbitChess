@@ -44,7 +44,8 @@ export const command=(action:'status'|'join'|'cancel'|'resign'|'move'|'ready'|'d
 export {readAccountToken,saveAccountToken} from './accountAppearanceSession';
 export type Rating={category:'bullet'|'blitz'|'rapid'|'classical';elo:number;played:number;wins:number;losses:number;draws:number};
 export type PlayerProfile={title?:string|null;country?:string|null;avatar?:string|null;handle:string;joinedAt:number;emailVerified:boolean;ratings:Rating[];blockedPlayers?:string[];chatSuspended?:boolean;googleLinked?:boolean};
-export type SavedGame={friendly?:boolean;id:string;format:TimeFormat;status:'rated'|'unrated'|'aborted';startedAt:number;endedAt:number;opponent:string;opponentTitle?:string|null;color:Color;winner:Color|null;reason:Result['reason'];plies:number;ratingBefore:number|null;ratingAfter:number|null;ratingChange:number|null};
+export type MatchIdentity={white?:string;black?:string;whiteTitle?:string|null;blackTitle?:string|null;whiteCountry?:string|null;blackCountry?:string|null;whiteAvatar?:string|null;blackAvatar?:string|null;whiteElo?:number|null;blackElo?:number|null};
+export type SavedGame=MatchIdentity&{friendly?:boolean;id:string;format:TimeFormat;status:'rated'|'unrated'|'aborted';startedAt:number;endedAt:number;opponent:string;opponentTitle?:string|null;color:Color;winner:Color|null;reason:Result['reason'];plies:number;ratingBefore:number|null;ratingAfter:number|null;ratingChange:number|null};
 export type SavedGameDetail=SavedGame&{moves:string[];fen:string;white:string;black:string;whiteCountry?:string|null;blackCountry?:string|null;whiteAvatar?:string|null;blackAvatar?:string|null;whiteTitle?:string|null;blackTitle?:string|null;whiteElo?:number|null;blackElo?:number|null};
 export type PendingVerification={verificationRequired:true;pendingToken:string;email:string|null;delivery:'sent'|'failed'|'not-sent'};
 export type VerifiedAccount={token:string;profile:PlayerProfile};

@@ -11,6 +11,7 @@ const mod={exports:{}};
 new Function('require','module','exports',compiled.outputText)(name=>{
   if(name==='../link')return {default:({href,children,...props})=>React.createElement('a',{href,...props},children),__esModule:true};
   if(name==='../navigation')return navigation;
+  if(name==='./TitleBadge')return {TitledName:({title,children})=>React.createElement('span',null,title?title+' ':null,children)};
   if(name.endsWith('.css'))return {};
   return require(name);
 },mod,mod.exports);

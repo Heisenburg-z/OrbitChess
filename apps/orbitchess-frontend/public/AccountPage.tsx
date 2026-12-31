@@ -1,9 +1,9 @@
-import {TitleBadge} from './TitleBadge';
+
 import {TitlePanel} from './TitlePanel';
 import {CountryFlag,CountrySetting} from './CountryFlag';
 import React,{useEffect,useRef,useState} from 'react';
 import Link from '../link';
-import {SavedMatchRow} from './PlayerLinks';
+import {SavedMatchTable} from './PlayerLinks';
 import {ProfileAvatar,ProfileIdentitySetting,IdentityPicker,emptyIdentity,type IdentityChoice} from './ProfileIdentity';
 import {GoogleAction,PasswordRecovery,completeGoogleCallback} from './AuthExtras';
 import {accountUnblock,accountCapability,accountRegister,accountLogin,accountProfile,accountHistory,accountLogout,accountVerify,accountResend,readAccountToken,saveAccountToken,readPendingVerification,savePendingVerification,PublicError,timeFormats,formatName,type PlayerProfile,type PendingVerification,type VerifiedAccount,type SavedGame,type TimeFormat} from './publicClient';
@@ -83,7 +83,7 @@ export function AccountPage(){
      <button className="account-switch" onClick={()=>{setRegistering(v=>!v);setPublicProfile(true);setIdentity(emptyIdentity);setHandle('');setError('');setPassword('');setEmail('');}} disabled={busy}>{registering?'Already have an account? Sign in':'New player? Create an account'}</button>
      <Link className="orbit-cta" href="/">Continue as guest</Link>
    </section>:<>
-    <section className="account-intro player-hub-identity"><div><p className="orbit-eyebrow">PLAYER ACCOUNT · EMAIL VERIFIED</p><div className="profile-identity-heading"><CountryFlag country={profile.country}/><ProfileAvatar avatar={profile.avatar} handle={profile.handle}/><TitleBadge title={profile.title}/><PlayerHandle handle={profile.handle}/></div><p>Choose a ranked game, review your matches, and manage your account.</p></div></section>
+    <section className="account-intro player-hub-identity"><div><p className="orbit-eyebrow">PLAYER ACCOUNT · EMAIL VERIFIED</p><div className="profile-identity-heading"><CountryFlag country={profile.country}/><ProfileAvatar avatar={profile.avatar} handle={profile.handle}/><PlayerHandle title={profile.title} handle={profile.handle}/></div><p>Choose a ranked game, review your matches, and manage your account.</p></div></section>
     <HubTabs prefix="account" label="Account sections" tabs={accountTabs} active={active} onSelect={select}/>
     <HubPanel prefix="account" id="play" active={active}>
     <div className="rating-grid">{profile.ratings.map(r=><article key={r.category}><span>{categoryNames[r.category]}</span><strong>{r.elo}</strong><small>{r.played} rated · {r.wins} W / {r.draws} D / {r.losses} L</small></article>)}</div>
@@ -101,7 +101,7 @@ export function AccountPage(){
     </HubPanel>
     <HubPanel prefix="account" id="history" active={active}>
     <section className="account-panel account-history"><div className="account-history-heading"><div><h2>Game history</h2><p>Review a saved match and analyze it with Stockfish anytime.</p></div><button className="orbit-cta" disabled={busy} onClick={()=>{setBusy(true);void load(token.current).catch(report).finally(()=>setBusy(false));}}>Refresh</button></div>
-     {games.length?<div className="account-game-list">{games.map(g=><SavedMatchRow key={g.id} game={g}/>)}</div>:<p className="account-empty">No saved games yet. Start a ranked match to build your history.</p>}
+     {games.length?<SavedMatchTable games={games} self={profile}/>:<p className="account-empty">No saved games yet. Start a ranked match to build your history.</p>}
      {nextOffset!==null&&<button className="orbit-cta" onClick={()=>void next()} disabled={busy}>Load more</button>}
     </section>
     </HubPanel>

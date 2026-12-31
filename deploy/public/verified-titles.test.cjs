@@ -44,7 +44,13 @@ test('verified account applies; notification is minimal; private evidence, atomi
   assert.equal(s.social.leaderboard(null,{}).entries.find(x=>x.handle===a.handle).title,'GM');
   assert.ok(!JSON.stringify(s.social.viewProfile(null,{handle:a.handle})).includes(row.id));
   const id=finished(s,a,b);assert.equal(s.game(b.id,id).whiteTitle,'GM');
-  s.social.setPrivacy(a.id,{profile:false,history:false,presence:false});assert.equal(s.game(b.id,id).whiteTitle,null);assert.equal(s.identity(a.id,a.id,'rapid').title,'GM');assert.throws(()=>s.social.viewProfile(null,{handle:a.handle}),/not found/);
+  const wb=s.history(b.id).games[0];assert.equal(wb.white,a.handle);assert.equal(wb.black,b.handle);assert.equal(wb.whiteTitle,'GM');assert.equal(wb.blackTitle,null);assert.equal(wb.whiteElo,1200);assert.equal(wb.blackElo,1200);
+  s.social.setPrivacy(a.id,{profile:true,history:true,presence:false});s.social.setPrivacy(b.id,{profile:true,history:true,presence:false});
+  const shared=s.social.viewProfile(null,{handle:a.handle}).games[0];assert.equal(shared.whiteTitle,'GM');assert.equal(shared.whiteElo,1200);
+  assert.deepEqual(s.social.headToHead(b.id,{handle:a.handle}).playerTitles,['GM',null]);
+  s.social.friend(b.id,{handle:a.handle,action:'request'});s.social.friend(a.id,{handle:b.handle,action:'accept'});
+  assert.equal(s.social.dashboard(b.id).friends[0].title,'GM');
+  s.social.setPrivacy(a.id,{profile:false,history:false,presence:false});assert.equal(s.game(b.id,id).whiteTitle,null);assert.equal(s.history(b.id).games[0].whiteTitle,null);assert.equal(s.history(b.id).games[0].whiteElo,null);assert.equal(s.history(a.id).games[0].whiteTitle,'GM');assert.equal(s.social.dashboard(b.id).friends[0].title,null);assert.equal(s.identity(a.id,a.id,'rapid').title,'GM');assert.throws(()=>s.social.viewProfile(null,{handle:a.handle}),/not found/);
   const duplicate=s.titles.apply(b.id,application('GM','https://ratings.fide.com/profile/987654321')).applications[0];
   assert.throws(()=>s.titles.decide(mod.id,approve(duplicate)),/already claimed/);assert.equal(s.profile(b.id).title,null);
   s.titles.decide(mod.id,{id:duplicate.id,action:'reject',note:'Ownership could not be independently verified.'});assert.equal(s.titles.own(b.id).applications[0].status,'rejected');
