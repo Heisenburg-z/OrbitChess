@@ -29,7 +29,7 @@ test('private defaults, verified public profiles, safe fields, opt-in both-party
   assert.throws(()=>s.social.setPrivacy(a.id,privacy(false,true,false)),/requires/);
   s.social.setPrivacy(a.id,privacy());s.social.setPrivacy(b.id,privacy(true,false,false));
   const listed=s.social.search(null,{query:'ali'});assert.deepEqual(listed.players.map(x=>x.handle),['alice']);
-  assert.deepEqual(Object.keys(listed.players[0]).sort(),['avatar','country','handle','historyShared','joinedAt','online','ratings','relationship','self'].sort());
+  assert.deepEqual(Object.keys(listed.players[0]).sort(),['title','avatar','country','handle','historyShared','joinedAt','online','ratings','relationship','self'].sort());
   assert.ok(!JSON.stringify(listed).includes('example.invalid'));
   assert.deepEqual(s.social.viewProfile(c.id,{handle:a.handle}).games,[]);
   assert.throws(()=>s.social.publicGame(null,{id}),/not found/);
@@ -136,12 +136,12 @@ test('leaderboard separates time controls, ties, unplayed accounts, private and 
   let page=s.social.leaderboard(a.id,{category:'blitz'});
   assert.deepEqual(page.entries.map(x=>[x.handle,x.rank,x.elo,x.played]),[['alice',1,1216,1],['carol',1,1216,1],['bob',3,1184,1],['david',3,1184,1],['newcomer',null,1200,0]]);
   assert.equal(page.total,5);assert.equal(page.rankedCount,4);assert.equal(page.my.rank,1);assert.equal(page.entries[0].self,true);
-  assert.deepEqual(Object.keys(page.entries[0]).sort(),['avatar','country','handle','elo','played','wins','losses','draws','rank','self'].sort());
+  assert.deepEqual(Object.keys(page.entries[0]).sort(),['title','avatar','country','handle','elo','played','wins','losses','draws','rank','self'].sort());
   assert.equal(page.entries.some(x=>x.handle==='private_user'||x.handle==='pending_user'),false);
   assert.equal(JSON.stringify(page).includes('example.invalid'),false);
   assert.equal(s.social.leaderboard(null,{category:'bullet'}).rankedCount,0);
   assert.equal(s.social.leaderboard(null,{category:'rapid'}).rankedCount,0);
-  assert.deepEqual(s.social.leaderboard(null,{category:'classical'}).entries[0],{avatar:null,country:null,handle:'newcomer',rank:1,elo:1184,played:1,wins:0,losses:1,draws:0,self:false});
+  assert.deepEqual(s.social.leaderboard(null,{category:'classical'}).entries[0],{title:null,avatar:null,country:null,handle:'newcomer',rank:1,elo:1184,played:1,wins:0,losses:1,draws:0,self:false});
   assert.equal(s.social.leaderboard(hidden.id,{category:'classical'}).my.publicProfile,false);
   s.safety.block(a.id,c.id);page=s.social.leaderboard(a.id,{category:'blitz'});
   assert.deepEqual(page.entries.map(x=>[x.handle,x.rank]),[['alice',1],['bob',3],['david',3],['newcomer',null]]);

@@ -1,14 +1,14 @@
 import type {PlayerProfile,Rating,TimeFormat} from './publicClient';
 import {AVATAR_STYLES,validOwner} from './appearanceModel';
 
-export type HomeProfile=Pick<PlayerProfile,'handle'|'joinedAt'|'country'|'ratings'|'avatar'>;
+export type HomeProfile=Pick<PlayerProfile,'handle'|'joinedAt'|'country'|'ratings'|'avatar'|'title'>;
 export type HomeProfileState={status:'guest'|'loading'|'unavailable'}|{status:'ready';profile:HomeProfile};
 
 /** Expose only the verified player fields that the home banner needs; never
  * store this snapshot in browser storage or include account/security details. */
 export function homeProfile(value:PlayerProfile):HomeProfile|null{
  if(value.emailVerified!==true||!validOwner(value))return null;
- return {handle:value.handle,joinedAt:value.joinedAt,country:value.country,...(value.avatar!==undefined?{avatar:AVATAR_STYLES.some(s=>s.id===value.avatar)?value.avatar:null}:{}),ratings:Array.isArray(value.ratings)?value.ratings.filter(r=>r&&typeof r==='object'):[]};
+ return {handle:value.handle,joinedAt:value.joinedAt,country:value.country,...(value.title!==undefined?{title:value.title}:{}),...(value.avatar!==undefined?{avatar:AVATAR_STYLES.some(s=>s.id===value.avatar)?value.avatar:null}:{}),ratings:Array.isArray(value.ratings)?value.ratings.filter(r=>r&&typeof r==='object'):[]};
 }
 export function ratingForFormat(profile:HomeProfile,format:TimeFormat):Rating|null{
  const category=format==='blitz3'?'blitz':format;

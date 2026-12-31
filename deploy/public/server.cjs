@@ -4,7 +4,7 @@ const net=require('node:net');
 const {createLobby,LobbyError,tokenPattern,keyOf,FORMATS}=require('./lobby.cjs');
 const prodOrigin='https://chess.devorbit.co.za';
 const prodHost='chess-api.devorbit.co.za';
-const routes=new Set(['/v1/health','/v1/session','/v1/status','/v1/join','/v1/cancel','/v1/move','/v1/resign','/v1/ready','/v1/draw','/v1/premove','/v1/account/register','/v1/account/login','/v1/account/logout','/v1/account/profile','/v1/account/history','/v1/account/game','/v1/account/verify','/v1/account/resend','/v1/chat','/v1/account/unblock','/v1/account/reset-request','/v1/account/reset-password','/v1/account/google-start','/v1/account/google-finish','/v1/players/search','/v1/players/leaderboard','/v1/players/head-to-head','/v1/players/profile','/v1/players/game','/v1/social/dashboard','/v1/social/privacy','/v1/social/country','/v1/social/identity','/v1/social/friend','/v1/social/challenge']);
+const routes=new Set(['/v1/health','/v1/session','/v1/status','/v1/join','/v1/cancel','/v1/move','/v1/resign','/v1/ready','/v1/draw','/v1/premove','/v1/account/register','/v1/account/login','/v1/account/logout','/v1/account/profile','/v1/account/history','/v1/account/game','/v1/account/verify','/v1/account/resend','/v1/chat','/v1/account/unblock','/v1/account/reset-request','/v1/account/reset-password','/v1/account/google-start','/v1/account/google-finish','/v1/players/search','/v1/players/leaderboard','/v1/players/head-to-head','/v1/players/profile','/v1/players/game','/v1/social/dashboard','/v1/social/privacy','/v1/social/country','/v1/social/identity','/v1/social/titles','/v1/social/title-apply','/v1/social/title-withdraw','/v1/social/title-queue','/v1/social/title-decision','/v1/social/friend','/v1/social/challenge']);
 const videoRoutes=new Set(['capability','join','status','cancel','leave','ready','move','draw','premove','resign','signal','chat'].map(a=>'/v1/video/'+a));
 const botOwnerRoutes=new Set(['list','register','rotate','revoke','history','pgn','visibility'].map(action=>'/v1/arena/owner/'+action));
 const botWatchRoutes=new Set(['list','game'].map(action=>'/v1/arena/watch/'+action));
@@ -86,7 +86,7 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
     const withinRate=watch?arenaWatchIpRate(ip)&&arenaWatchGlobalRate('watch'):arenaRoute?(req.method==='POST'||(req.method==='OPTIONS'&&!engine?arenaPreflightIpRate(ip)&&arenaPreflightGlobalRate('preflight'):arenaAnonymousAllowed(ip))):videoRoutes.has(route)?videoIpRate(ip):(req.method==='OPTIONS'?preflightRate:ipRate)(ip);
     if(!withinRate){json(res,429,{error:'Too many requests. Try again shortly.'},allow);return;}
     if(req.method==='OPTIONS'&&!engine){res.writeHead(204,cors);res.end();return;}
-    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true,gameIdRequired:true,accounts:!!accounts,ranked:!!accounts,social:false,videoPilot:!!videoPilot,rankedChat:!!accounts?.safety,playerDirectory:!!accounts?.social,leaderboards:!!accounts?.social,headToHead:!!accounts?.social,botArena:!!accounts?.botArena,botArenaSpectators:!!accounts?.botArena?.watch,playerFriends:!!accounts?.social,emailVerification:true,mailConfigured:!!accounts?.mailConfigured,passwordRecovery:!!accounts?.authSecurity?.passwordRecovery,emailLogin:!!accounts,signupPublicProfiles:!!accounts,profilePersonalization:!!accounts?.setIdentity,googleSignIn:!!accounts?.authSecurity?.googleConfigured},allow);return;}
+    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true,gameIdRequired:true,accounts:!!accounts,ranked:!!accounts,social:false,videoPilot:!!videoPilot,rankedChat:!!accounts?.safety,playerDirectory:!!accounts?.social,leaderboards:!!accounts?.social,headToHead:!!accounts?.social,botArena:!!accounts?.botArena,botArenaSpectators:!!accounts?.botArena?.watch,playerFriends:!!accounts?.social,emailVerification:true,mailConfigured:!!accounts?.mailConfigured,passwordRecovery:!!accounts?.authSecurity?.passwordRecovery,emailLogin:!!accounts,signupPublicProfiles:!!accounts,profilePersonalization:!!accounts?.setIdentity,verifiedTitles:!!accounts?.titles?.enabled,googleSignIn:!!accounts?.authSecurity?.googleConfigured},allow);return;}
     if(req.method!=='POST'){json(res,405,{error:'Method not allowed.'},allow);return;}
     try{
       if(route==='/v1/health')throw new LobbyError('Method not allowed.',405);
@@ -148,6 +148,7 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
         if(route.startsWith('/v1/social/')&&!accountId)throw new LobbyError('Sign in again.',401);
         if(accountId&&!sessionRate(keyOf(token)))throw new LobbyError('Too many requests. Try again shortly.',429);
         const body=await parse(req),social=accounts.social;
+        if(accountId&&accounts.authenticate(token)!==accountId)throw new LobbyError('Sign in again.',401);
         if(accountId)social.touch(accountId);
         let value;
         if(route==='/v1/players/search')value=social.search(accountId,body);
@@ -159,6 +160,11 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
         else if(route==='/v1/social/privacy')value=social.setPrivacy(accountId,body);
         else if(route==='/v1/social/country')value=accounts.setCountry(accountId,body);
         else if(route==='/v1/social/identity')value=accounts.setIdentity(accountId,body);
+        else if(route==='/v1/social/titles')value=accounts.titles.own(accountId);
+        else if(route==='/v1/social/title-apply')value=accounts.titles.apply(accountId,body);
+        else if(route==='/v1/social/title-withdraw')value=accounts.titles.withdraw(accountId,body);
+        else if(route==='/v1/social/title-queue')value=accounts.titles.queue(accountId,body);
+        else if(route==='/v1/social/title-decision')value=accounts.titles.decide(accountId,body);
         else if(route==='/v1/social/friend')value=social.friend(accountId,body);
         else if(route==='/v1/social/challenge'){
           if(body.action==='send'||body.action==='accept')lobby.attachAccount(token,accountId);
@@ -238,7 +244,7 @@ if(require.main===module){
   // Container is unprivileged. Compose publishes only to the host loopback.
   let accounts=null;
   if(process.env.ORBIT_ACCOUNTS_DB){
-    try{process.umask(0o077);const mail=require('./mail.cjs'),sender=mail.loadMailer();accounts=require('./accounts.cjs').openAccounts(process.env.ORBIT_ACCOUNTS_DB,{sendVerificationMail:sender?sender.send:null,sendResetMail:sender?sender.sendReset:null,google:require('./google-auth.cjs').loadGoogle(),verificationKey:mail.loadVerificationKey(),botArenaEnabled:process.env.ORBIT_BOT_ARENA==='1'});}
+    try{process.umask(0o077);const mail=require('./mail.cjs'),sender=mail.loadMailer();accounts=require('./accounts.cjs').openAccounts(process.env.ORBIT_ACCOUNTS_DB,{sendVerificationMail:sender?sender.send:null,sendResetMail:sender?sender.sendReset:null,google:require('./google-auth.cjs').loadGoogle(),verificationKey:mail.loadVerificationKey(),botArenaEnabled:process.env.ORBIT_BOT_ARENA==='1',titleModeratorIds:require('./verified-titles.cjs').parseModerators(process.env.ORBIT_TITLE_MODERATOR_IDS),sendTitleNotification:sender?mail.titleNotification(sender,process.env.ORBIT_TITLE_REVIEWER_EMAIL):null});}
     catch(e){console.error('OrbitChess accounts unavailable; guest lobby remains active.',e.message);}
   }
   const video=require('./video.cjs');const videoPilot=video.createVideoPilot({accounts,config:video.loadVideoConfig()});
