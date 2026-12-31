@@ -9,6 +9,15 @@ An independent DevOrbit Build chess project, forked from [Chessroulette](https:/
 
 OrbitChess's public guest chess uses server-verified timed matchmaking. The independent ranked beta adds verified accounts, provisional Elo, private saved games and match text chat. Practice against local Stockfish bots, solve [daily puzzles and tactical training](docs/PUZZLES.md), explore [Opening Lab and repertoire training](docs/OPENINGS.md), analyze completed games and explore hypothetical lines. Richer account and community features may be available according to the deployed lobby capabilities. Camera/microphone chess has a separate [invited adult video pilot](docs/VIDEO_PILOT.md), disabled by default; unrestricted public stranger media remains a future feature. The separate [Bot Arena developer pilot](docs/bot-arena.md) is opt-in and disabled by default.
 
+## First beta milestone
+
+The first OrbitChess beta release is planned as `v0.1.0-beta.1`. See the [changelog](CHANGELOG.md), [release notes](docs/RELEASE_0.1.0-beta.1.md) and [GitHub releases](https://github.com/Heisenburg-z/OrbitChess/releases) for the published status. The public site is a small, independently hosted beta, not a production-grade service guarantee.
+
+- **Play:** guest and verified ranked matchmaking, five timed formats, premoves, chat controls and saved ranked games.
+- **Learn:** Stockfish practice personalities, post-game review, tactical puzzles and 3,865 named openings with browser-local repertoire drills.
+- **Community:** privacy-controlled player profiles, ratings, leaderboards, friends, head-to-head history and friendly challenges.
+- **Experimental:** independent Bot Arena (opt-in) and an invited adult-only video pilot (disabled by default; physical two-device relay validation pending).
+
 ## Developers: start here
 
 **Read the [OrbitChess Developer Handbook](docs/CONTRIBUTOR_HANDBOOK.md).** It covers:
@@ -43,9 +52,10 @@ For private chess/video development follow [LOCAL.md](docs/LOCAL.md), which uses
 - [Local private testing](docs/LOCAL.md), [hosted frontend](docs/HOSTED.md), [public play](docs/PUBLIC_PLAY.md)
 - [Player accounts and SQLite backup](docs/ACCOUNTS.md), [email verification and Stockfish bots](docs/EMAIL_AND_BOTS.md), [ranked chat and safety](docs/RANKED_CHAT.md)
 - [Account security and recovery](docs/ACCOUNT_SECURITY.md), [Bot Arena API and rollout](docs/bot-arena.md)
+- [Puzzles](docs/PUZZLES.md), [Opening Lab](docs/OPENINGS.md), [invited video pilot](docs/VIDEO_PILOT.md)
 
 Operational deployment, mail and tunnel setup is for the maintainer, not a contributor prerequisite.
 
 ## Credits
 
-Thank you to the original Chessroulette and Movex contributors and the Stockfish community. OrbitChess retains upstream attribution and notices. Review licenses and attribution before replacing assets or updating external software.
+Thank you to OrbitChess contributors [Sisacodes](https://github.com/Sisacodes) and [Song-d-s](https://github.com/Song-d-s), the original Chessroulette and Movex contributors, Stockfish, and the Lichess CC0 puzzle and opening-data contributors. OrbitChess retains upstream attribution and notices. Review licenses and attribution before replacing assets or updating external software.

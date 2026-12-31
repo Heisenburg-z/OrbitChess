@@ -8,7 +8,7 @@
 - Community: [DevOrbit Build](https://build.devorbit.co.za/)
 - License: MIT for the OrbitChess fork, with original [Chessroulette](https://github.com/movesthatmatter/chessroulette) attribution; the external Stockfish engine is separately GPLv3.
 
-This guide starts from the production homepage redesign (#28), with the next account, analysis, dashboard, social-directory and replay work described separately below. The code and tests at your checkout are the source of truth for later additions. A merged PR or a Vercel preview is **not** proof that a backend migration or third-party integration is live.
+This guide reflects the first beta milestone through Opening Lab (#41). See the [release notes](RELEASE_0.1.0-beta.1.md) for verified capabilities and remaining limitations; the code and tests at your checkout are the source of truth. A merged PR or a Vercel preview is **not** proof that a backend migration or third-party integration is live.
 
 ## 1. What we're building
 
@@ -18,15 +18,17 @@ OrbitChess is a chess-first browser experience, built as an open-source DevOrbit
 | --- | --- |
 | Guest match | One-click internet matchmaking, no account or camera; temporary, unrated games. |
 | Ranked match | Verified account, separate queue, timers, four provisional Elo categories, saved games, text chat and moderation controls. |
-| Practice bots | Five Stockfish skill levels; the human plays a browser-local engine. No ranking. |
+| Practice bots | Five fictional personalities and Stockfish skill levels; the human plays a browser-local engine. No ranking. |
 | Puzzles | Daily UTC challenge, local tactical training and browser-only progress. See [PUZZLES.md](PUZZLES.md). |
-| Leaderboards | Public opt-in time-control rankings; rated accounts only earn rank, unplayed accounts show as unranked. |
-| Review | Review finished games, move grades, evaluation bar/graph, replay, local variations and PGN export. |
+| Opening Lab | 3,865 searchable named lines, legal custom variations and local White/Black repertoire drills. See [OPENINGS.md](OPENINGS.md). |
+| Leaderboards & community | Privacy-controlled public profiles and time-control rankings, friends, friendly challenges, public-history replay and head-to-head records. Rated accounts earn rank; unplayed accounts are unranked. |
+| Review | Finished-game move grades, evaluation bar/graph, estimated accuracy/performance, opening recognition, replay, local variations, PGN export and practice from a position. |
 | Private social chess | Trusted two-device test of chess with optional cameras/microphones. Private Tailscale access only. |
-| Public social chess | Future feature; not enabled on the public lobby. |
+| Invited video chess | Separate friendly matchmaking on the public site, gated by verified account allowlist, adult consent and a private Tailscale-only TURN relay. Disabled by default; real two-device media test pending. See [VIDEO_PILOT.md](VIDEO_PILOT.md). |
+| Unrestricted stranger video | Future feature; not enabled. |
 | Bot Arena | Optional, disabled-by-default unrated pilot for external engines; see [Bot Arena API](bot-arena.md). Not the same as practice bots. |
 
-The roadmap includes richer per-game analysis statistics, account recovery and Google account linking, player dashboards and friends, a privacy-controlled player directory, and replay of shared games. These extend the existing experience rather than replacing account IDs, match records or Elo.
+Password recovery, email or handle sign-in, optional Google sign-in/linking, dashboards, friendship, public profiles and shared replay are implemented. Account ID, match records and Elo remain independent of those features; provider setup and deployment flags must still be checked.
 
 ## 2. System architecture
 
@@ -75,6 +77,8 @@ Gateway (127.0.0.1:4280)
                         WebRTC encrypted audio/video after explicit opt-in
 ```
 
+The public stack also has an isolated opt-in Bot Arena engine protocol and a separate invited-adult video signaling module. Video media is encrypted WebRTC via the dedicated private Tailscale-only relay (TCP 3479), not the Cloudflare HTTP tunnel. The legacy private stack uses a different relay. Neither is permission to expose TURN publicly.
+
 Both stacks use the OrbitChess branding and reuse selected inherited chess components. The public static build deliberately excludes server-only Next.js API routes, Prisma, and upstream credentials. The private stack is a local fork of the inherited application, not the public API. Do not route private signalling or the legacy Movex socket through the public API tunnel.
 
 ### Technology choices
@@ -97,6 +101,10 @@ Both stacks use the OrbitChess branding and reuse selected inherited chess compo
 | Text chat | `public/MatchChat.tsx`; backend `lobby.cjs`, `moderation.cjs`, operator `moderate.cjs`. |
 | Review and engine | `public/AnalysisPanel.tsx`, `reviewModel.ts`, `VariationPanel.tsx`, `BoardArrows.tsx`, `BotGame.tsx`; `deploy/analysis/` engine pin/source attribution. |
 | Private match, consent and phone access | `apps/chessroulette-web/modules/{Matchmaking,Room,Meetup,LocalVideo,LocalAccess}`, `app/api`, `scripts/private-gateway.cjs`, `deploy/local/`. |
+| Puzzles and openings | `public/PuzzlesPage.tsx`, `puzzleModel.ts`, `OpeningLab.tsx`, `OpeningBoard.tsx`, `openingModel.ts`; pinned CC0 opening TSVs in `data/openings/`; generated same-origin JSON. |
+| Community | `public/PlayerDirectory.tsx`, `PlayerDashboardExtras.tsx`, `PlayerHub.tsx`, `LeaderboardPage.tsx`; `deploy/public/social.cjs`. |
+| External Bot Arena | `public/BotArenaPage.tsx`, `deploy/public/bot-arena.cjs`, `arena-example.cjs`; isolated authenticated bot matches. |
+| Invited video | `public/VideoChess.tsx`, `VideoPeer.tsx`, `deploy/public/video.cjs`, `deploy/video/`; no access beyond configured testers. |
 | Public HTTP entry point | `deploy/public/server.cjs`; routes, authorization, body limits, CORS, IP/session throttles and health. |
 | Public in-memory chess logic | `deploy/public/lobby.cjs`; sessions, pairing, contestant identity, server clocks, revision checks and game finalization. |
 | Public durable state | `deploy/public/accounts.cjs`, `moderation.cjs`; schema migrations, account data, ratings, games, blocks and report records. |
@@ -171,7 +179,7 @@ from urllib.parse import urlsplit
 class SPA(SimpleHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path in ('/play','/account','/review','/bots','/puzzles','/players','/dashboard','/leaderboard') or path.startswith(('/room/','/players/')):
+        if path in ('/play','/account','/review','/bots','/puzzles','/openings','/arena','/video','/players','/dashboard','/leaderboard') or path.startswith(('/room/','/players/')):
             self.path = '/index.html'
         return super().do_GET()
 ThreadingHTTPServer(('127.0.0.1', 4300), SPA).serve_forever()
@@ -282,9 +290,9 @@ Ranked chat sends plain text, not trusted HTML. It is current-match only; guest 
 - Review shortcuts: Up = beginning, Down = end, Left/Right = previous/next original ply; right mouse drag draws arrows (right click highlights circles).
 - Engine assets and corresponding source/license must remain aligned on version updates. `scripts/copy-postgame-engine.cjs` verifies the pinned engine source and NNUE hashes; keep GPLv3 notices and source access available.
 
-### New metrics (enhanced reviewer design)
+### Estimated metrics
 
-The intended enhanced analysis computes accuracy based on Stockfish evaluation loss per move, estimated separately for White and Black:
+The enhanced analysis computes accuracy based on Stockfish evaluation loss per move, estimated separately for White and Black:
 
 1. Convert centipawn evaluation `cp` to approximate White winning probability `P = 1/(1+exp(-cp/250))` (terminal/mate outcomes use the exact appropriate endpoint).
 2. For a move, derive mover-relative nonnegative loss from adjacent evaluated positions, bounded to 0–1.
@@ -294,9 +302,9 @@ The intended enhanced analysis computes accuracy based on Stockfish evaluation l
 
 These are transparent **estimated** game-review metrics, not official Elo or a calibrated strength measurement; forced moves, game length and engine depth affect values. No change to account Elo, and no badge claiming a FIDE rating. The existing graph, grades, game summary and replay remain useful.
 
-## 8. Expanding accounts, profiles and friends
+## 8. Accounts, profiles and friends
 
-The next release extends the baseline. The following describes the feature implementation in this upgrade; inspect the release PR and health flags for rollout status. Do not treat a merged branch or assumed provider configuration as deployed.
+These features extend the baseline. Inspect the tagged code and current health flags for rollout status. Do not treat a merged branch or assumed provider configuration as deployed.
 
 | Feature | What the UI should do | Invariants for the backend |
 | --- | --- | --- |
@@ -308,12 +316,13 @@ The next release extends the baseline. The following describes the feature imple
 | Public directory | Search handles, open public profiles, show only opted-in data. | Verified pseudonymous accounts only; disclosed public-profile default for new signups (opt-out), older accounts unchanged, minimum returned fields, pagination and exact visibility checks on both profile and history queries. |
 | Shared replay | Open permitted completed games in existing review UI. Navigate saved moves and analyze alternatives. | Both participants' profile and history opt-ins respected; no active analysis, email, internal ID, token, moderation evidence or bypass via an unguessable link. |
 
-### Upgrade API and storage reference
+### Account and community API and storage reference
 
 | Route below `/v1/` (POST) | Authorization and behavior |
 | --- | --- |
 | `account/reset-request`, `account/reset-password` | Request reset by email; exchange the one-time 43-character code with a new password. Generic response for request; keep account ID/history unchanged. |
 | `account/google-start`, `account/google-finish` | Explicit login/register/link intents; frontend callback, server validates Google identity, PKCE, nonce, state and tab-session binding. Linking requires verified player bearer and current password at start, same bearer at finish. |
+| `players/head-to-head` | Shared completed game history only within the participant and privacy rules. |
 | `players/search`, `players/profile`, `players/game` | Optional verified bearer; only authorized public-safe directory/profile/completed-game details. Block relationships enforced for authenticated viewers. |
 | `social/dashboard`, `social/privacy`, `social/friend`, `social/challenge` | Verified bearer; personal data/statistics, visibility toggles, consent-based relationship changes and direct match invites. |
 
@@ -340,7 +349,8 @@ corepack yarn@1.22.22 test --runInBand
 node --test scripts/matchmaking.test.cjs scripts/local-video.test.cjs \
   scripts/private-turn.test.cjs scripts/mobile-layout.test.cjs \
   scripts/movex-sync.test.cjs scripts/hosted-gateway.test.cjs \
-  scripts/hosted-access.test.cjs scripts/review-model.test.cjs scripts/practice-position.test.cjs
+  scripts/hosted-access.test.cjs scripts/review-model.test.cjs scripts/practice-position.test.cjs \
+  scripts/puzzle-model.test.cjs scripts/player-hub.test.cjs scripts/opening-model.test.cjs
 npm test --prefix deploy/public
 corepack yarn@1.22.22 vercel-build
 ```
@@ -373,12 +383,13 @@ After a PR is reviewed/merged and exact-main CI/Vercel pass, a frontend-only cha
 ```bash
 cd ~/Documents/OrbitChess
 git pull --ff-only
-docker compose -f deploy/public/compose.yml up --build -d lobby
+# Example for the current production flags: Bot Arena on, video pilot off.
+ORBIT_BOT_ARENA=1 ORBIT_VIDEO_PILOT=0 docker compose -f deploy/public/compose.yml up --build -d lobby
 curl --retry 6 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:4290/v1/health
 curl -fsS -H 'Origin: https://chess.devorbit.co.za' https://chess-api.devorbit.co.za/v1/health
 ```
 
-Confirm the capability flags appropriate to the deployed version. The public lobby has an independent tunnel container; its orphan warning during this rebuild is normal. **Never use --remove-orphans, down -v, docker volume prune or delete account-data.** Keep only the single active lobby writer. Restarts abort unfinished rated matches without applying Elo; do not restart during active games.
+Confirm the capability flags appropriate to the deployed version. Keep the desired pilot flags explicit on every Compose recreate; both default to off. If an approved private video pilot is running, follow [VIDEO_PILOT.md](VIDEO_PILOT.md) instead of blindly changing its flag. The public lobby has an independent tunnel container; its orphan warning during this rebuild is normal. **Never use --remove-orphans, down -v, docker volume prune or delete account-data.** Keep only the single active lobby writer. Restarts abort unfinished rated matches without applying Elo; do not restart during active games.
 
 The tunnel routes only the exact hostname to Docker service DNS `lobby:4290`, with the expected host header and no API caching/rewrites. The connector connects outward; the lobby's mapped port is loopback-only. See [PUBLIC_PLAY.md](PUBLIC_PLAY.md) for owner's initial tunnel configuration and [EMAIL_AND_BOTS.md](EMAIL_AND_BOTS.md) for SMTP. A fresh contributor should not configure either against production.
 
@@ -400,7 +411,7 @@ An owner-only backup contains sensitive data. Encrypt/protect it, verify it by r
 | Two windows never pair | Different time control/mode or same browser session; use independent profiles and same queue, not copied tokens. |
 | Verification mail missing | Private owner SMTP config, actual login rather than unsupported alias, provider spam/delivery, cooldown. Local tests always mock email. |
 | Engine asset unavailable | Generated engine files, WASM worker requests, CSP, pinned source/download step. |
-| Camera preview but no remote video | Only in private stack: Tailscale connectivity, consent, private relay, autoplay and browser media permissions. Do not publish TURN. |
+| Camera preview but no remote video | In the appropriate private relay or invited pilot: Tailscale connectivity, consent, private relay, autoplay and browser media permissions. Do not publish TURN. |
 | Docker orphan warning | Existing tunnel is intentional; don't remove it or any volumes. |
 
 ## 11. Security and privacy rules for everyone
@@ -409,7 +420,7 @@ An owner-only backup contains sensitive data. Encrypt/protect it, verify it by r
 2. Keep sessions and credentials private; no token in logs/query parameters/PGN, no password reset code or Google client secret in frontend.
 3. Authorize **every object access**, including game archive, hidden profiles, friends, challenges and reports. Never use UI visibility alone.
 4. Guard against abuse: bounded requests, limits, no arbitrary URL fetch or user code execution, escaped plain text, safe SQL parameters, no widening public network exposure.
-5. Keep public camera/mic disabled. Public stranger video is separate future work requiring consent, trusted moderation/reporting, age policy, relay/privacy/bandwidth review and tested safe exits. The private pilot is not authority to activate public media.
+5. Keep unrestricted public camera/mic disabled; only approved adults on the explicitly configured private video pilot may participate. Public stranger video is separate future work requiring consent, trusted moderation/reporting, age policy, relay/privacy/bandwidth review and tested safe exits. The private pilot is not authority to activate public media.
 6. Don't add third-party analytics, remote AI calls, external SDKs, or paid services without agreement and license/privacy review.
 7. If you find a vulnerability or secret, don't test against real data or publish the exploit/secret in an issue. Report privately to the maintainer with a synthetic reproduction and suggested fix.
 8. Preserve MIT attribution, original project history, and Stockfish license/source. Follow the [Code of Conduct](../CODE_OF_CONDUCT.md). Volunteer open-source contributions are separate from job applications/client work.
@@ -465,7 +476,7 @@ These are suggestions, not assignments already claimed. Agree scope with the mai
 | DevOps/documentation | Write disposable test harness improvements, CI troubleshooting, backup-restore smoke tests using synthetic DB. | Repeatable instructions and verified fixture recovery, no live Docker commands. |
 | Private media | Improve two-device consent/leave behavior and mobile layout in the private stack only. | Generated test media, correct cleanup, no public exposure. |
 
-Larger roadmap: verified and recoverable accounts, privacy-controlled community features, robust fair-play and moderation, a controlled social-chess media pilot, and a **separate** authenticated Bot Arena protocol where users' external engines submit validated moves. Never upload/run arbitrary executable bot code on the lobby or permit bots into human rated matchmaking. Keep the project chess-first and affordable.
+Larger roadmap: strengthen fair-play and moderation, verify real cross-device video within the controlled adult pilot, harden backup/restore and reliability, and mature the **separate** authenticated Bot Arena protocol; see [ROADMAP.md](ROADMAP.md). Never upload/run arbitrary executable bot code on the lobby or permit bots into human rated matchmaking. Keep the project chess-first and affordable.
 
 ---
 

@@ -1,29 +1,27 @@
 # OrbitChess contributor roadmap
 
-## Phase 0: clean local baseline
+See the [first beta milestone](RELEASE_0.1.0-beta.1.md) and [developer handbook](CONTRIBUTOR_HANDBOOK.md). A feature being merged or a flag reporting true is not equivalent to independent production validation.
 
-- Reproduce the locked Yarn v1 install and test suite on a maintained Node.js version; record exact versions and known failures. Upgrade vulnerable dependencies in small tested steps; don't blindly change the lockfile.
-- Correct the development environment guide. The web frontend uses Next.js, Prisma with local SQLite, Movex real-time state, PeerJS signaling and a TURN provider. Document required versus optional variables. Use loopback instances and disposable data; never use upstream service credentials or endpoints.
-- Replace inherited deployment workflows that target the original Chessroulette Fly.io apps. Keep deploys disabled until the maintainer approves separate hosting. CI should run tests, not deploy or send mail.
-- Establish a two-browser private-match smoke test using generated media rather than real cameras. Demonstrate legal moves, turn enforcement, checkmate, reconnects and clean media teardown.
+## Available or implemented in the first beta
 
-## Phase 1: chess-first experience
+- Responsive branded frontend, guest and verified ranked modes, authoritative clocks and legal moves, draw/resign, premoves and reconnect/session boundaries.
+- Verified accounts, recovery and configurable Google sign-in; privacy-aware profiles, player rankings, friends, historical games and direct unrated challenges.
+- Stockfish practice/review, move classifications and estimate metrics; puzzles and local opening repertoire training.
+- Separate limited, unrated Bot Arena pilot. Production flag is enabled; first real two-engine match still needs verification.
+- Invited verified-adult video mode implemented, disabled pending operator setup and a physical two-device test. Keep unrestricted stranger media disabled.
 
-| Work package | Acceptance criteria |
-| --- | --- |
-| Accessible match layout | Local and remote video tiles beside a readable board; keyboard-operable controls; no horizontal overflow at 320px or 390px. |
-| Matchmaking | A server-coordinated queue pairs exactly two consenting players, supports cancel and next, and prevents duplicate or cross-room matches. Start with unranked private tests. |
-| Camera and microphone controls | Show an explicit local preview and request permission only after user action. Declining or revoking permission works. A player can end a call immediately and tracks stop on leave, disconnect and unmount. No recording by default. |
-| Moderation and privacy | Adults-only pilot; block/report/skip action before public random matching; enforce blocks and rate limits server-side; minimal report evidence, restricted moderator access and clear retention. Relay-only TURN for stranger video to avoid exposing peer IPs; obtain a measured bandwidth budget before public launch. |
-| Game integrity | Server validates player identity, legal moves and turn/clock state; rejects replayed or out-of-order moves. Automated tests use synthetic users. |
-| Reliability | Test two independent browsers and separate networks on HTTPS; handle refused permissions, strict NAT, disconnects, reconnects, and ending media. No external real-user tests without consent. |
+## Next milestones (proposed, not promises)
 
-## Phase 2: accounts and community
-
-Separate OrbitChess identity and data from DevOrbit Hiring. Design profiles, match history, ratings and leaderboards after game integrity and moderation work. Include fair-play protections and account deletion; do not publish personal data from the test environment.
+| Priority | Work package | Acceptance evidence |
+| --- | --- | --- |
+| 1 | Private invited video validation | Two approved adults on real camera/mic devices over the private relay; full mobile board, audio, consent, permission denial, reports, disconnects and clean teardown. No public TURN. |
+| 1 | Release and reliability | Repeatable isolated backup restore, synthetic account/ratings/game checks, environment-specific health, regression tests for reconnect and timing. No production data in tests. |
+| 1 | Fair play and privacy | Verify direct links, privacy revocation, block/report enforcement and audit workflows; design proportionate anti-cheat controls without claiming perfect detection. |
+| 2 | Bot Arena pilot | Real match between independently hosted sample engines; verify key rotation, quotas, game archive and reconnects, then assess capacity and fair rating design. Never execute uploaded code. |
+| 2 | Learning experience | Improve puzzles and opening recall usability, accessible controls and training progress; review licenses for data additions. |
+| 2 | Community and accessibility | Consistent mobile/desktop dashboard, directory and challenge UI; keyboard, touch and screen-reader verification at 320/390/768/1366px. |
+| Later | Broader public video | Separate privacy, legal and age safeguards, relay budget, active moderation capacity, abuse/threat review and validated safe exits before any wider release. |
 
 ## How to contribute
 
-Use the fork's issue tracker when enabled. Discuss a small scoped task before implementing it, fork OrbitChess, open a PR to its main branch, and include test evidence (synthetic users only). Preserve upstream attribution and verify third-party asset licenses before rebranding. The project is not a paid assignment or a hiring assessment.
-
-Public matchmaking is gated on privacy, moderation, security and reliability review. This is a plan, not a claim that these features already work.
+Choose a focused issue from the [issue tracker](https://github.com/Heisenburg-z/OrbitChess/issues), discuss scope and testing, fork OrbitChess, and open a PR against main. Use synthetic accounts and disposable local services, never production credentials or databases. Include actual test evidence and known limitations. Preserve upstream attribution and verify third-party asset licenses. Contributions are voluntary, separate from client work and hiring.
