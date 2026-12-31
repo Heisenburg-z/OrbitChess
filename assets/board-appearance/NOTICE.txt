@@ -1,0 +1,30 @@
+OrbitChess optional board appearance artwork
+============================================
+
+The original Chessroulette / OrbitChess default pieces are retained unchanged.
+No new license claim or asset redistribution beyond the inherited default is
+made for that existing set. The legacy private-room themes are unchanged.
+
+Optional SVG sets (all files copied unchanged from the author-attributed,
+ready-to-render Lichess asset directories at revision
+0ae6317dfcbfb24cf66c759088482dcf055d08bc):
+
+Chessnut — Copyright 2015 Alexis Luengas. Apache License 2.0.
+Original author source:
+https://github.com/LexLuengas/chessnut-pieces/tree/2b8eaf14a31edad7e9deb53b1473e1d4857868a9
+Full license: chessnut-Apache-2.0.txt; copyright: chessnut-COPYRIGHT.txt.
+
+Fantasy and Spatial — Copyright (c) Maurizio Monge. MIT License.
+Original author source:
+https://github.com/maurimo/chess-art/tree/18baed27e8a2a721f1d60e7e27452166b3e20c1b
+Full license: monge-MIT.txt.
+
+The pinned Lichess asset-specific license notice is:
+https://github.com/lichess-org/lila/blob/0ae6317dfcbfb24cf66c759088482dcf055d08bc/COPYING.md
+Only these permissively licensed piece images are bundled; no Lichess AGPL
+application code, noncommercial piece set, Chess.com artwork, or user photo
+is used. See manifest.json for exact source paths and SHA-256 checksums.
+
+Board palettes, styling and original avatar SVG artwork are OrbitChess code,
+under the repository's MIT license. Avatar artwork is used only locally for
+the signed-in player's personal view; no public profile identity is modified.

@@ -1,3 +1,4 @@
+import {AppearancePiece,appearanceBoardProps,useAppearance} from './Appearance';
 import React,{useMemo,useRef,useState} from 'react';
 import type {Square} from 'chess.js';
 import type {Puzzle} from './puzzleData';
@@ -10,6 +11,7 @@ type Promotion='q'|'r'|'b'|'n';
 type Props={puzzle:Puzzle;onSolved:()=>void;compact?:boolean;alreadySolved?:boolean};
 
 export function PuzzleBoard({puzzle,onSolved,compact=false,alreadySolved=false}:Props){
+  const {preferences}=useAppearance();
   const [state,setState]=useState<PuzzleSession>(blankSession);
   const current=useRef(state);
   const [selected,setSelected]=useState<Square|null>(null);
@@ -65,7 +67,7 @@ export function PuzzleBoard({puzzle,onSolved,compact=false,alreadySolved=false}:
   return <div className={'puzzle-widget'+(compact?' compact':'')}>
     <div className="puzzle-meta"><span className="puzzle-turn"><span className={'puzzle-color '+side} aria-hidden="true"/>{colorName(side)} to move</span><span className="puzzle-difficulty">{titleCase(difficulty(puzzle.rating))}</span></div>
     {alreadySolved&&<p className="puzzle-solved-banner">✓ Already solved{compact?' today':''}. You can play it again.</p>}
-    <div className="puzzle-board" aria-label={colorName(side)+' puzzle board'}>
+    <div className="puzzle-board" {...appearanceBoardProps(preferences.board)} aria-label={colorName(side)+' puzzle board'}>
       {ranks.split('').flatMap((rank,row)=>files.split('').map((file,col)=>{
         const square=(file+rank) as Square,piece=position.get(square),index=row*8+col;
         const isLast=last.slice(0,2)===square||last.slice(2,4)===square;
@@ -85,11 +87,11 @@ export function PuzzleBoard({puzzle,onSolved,compact=false,alreadySolved=false}:
           onDragEnd={()=>{drag.current=null;}}>
           {col===0&&<small className="puzzle-rank" aria-hidden="true">{rank}</small>}
           {row===7&&<small className="puzzle-file" aria-hidden="true">{file}</small>}
-          {piece&&<img alt="" draggable={false} src={'/pieces/'+piece.color+piece.type.toUpperCase()+'.svg'}/>}
+          {piece&&<AppearancePiece color={piece.color} type={piece.type}/>}
         </button>;
       }))}
     </div>
-    {promotion&&<div className="puzzle-promotion" role="group" aria-label="Choose promotion"><span>Promote to</span>{(['q','r','b','n'] as Promotion[]).map(p=><button type="button" key={p} onClick={()=>submit(promotion.from,promotion.to,p)} aria-label={'Promote to '+names[p]}><img alt="" src={'/pieces/'+side+p.toUpperCase()+'.svg'}/></button>)}<button type="button" onClick={()=>setPromotion(null)}>Cancel</button></div>}
+    {promotion&&<div className="puzzle-promotion" role="group" aria-label="Choose promotion"><span>Promote to</span>{(['q','r','b','n'] as Promotion[]).map(p=><button type="button" key={p} onClick={()=>submit(promotion.from,promotion.to,p)} aria-label={'Promote to '+names[p]}><AppearancePiece color={side} type={p}/></button>)}<button type="button" onClick={()=>setPromotion(null)}>Cancel</button></div>}
     <div className={'puzzle-feedback '+(state.status==='solved'?'success':'')} role="status" aria-live="polite">
       <strong>{state.status==='solved'?'✓ Solved':state.status==='revealed'?'Solution shown':puzzle.theme==='mateIn1'?'Find checkmate in one':puzzle.theme==='mateIn2'?'Find checkmate in two':'Find the best move'}</strong>
       <span>{message||'Select a piece and its destination.'}</span>

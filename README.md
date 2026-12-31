@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg?style=flat)](https://github.com/Heisenburg-z/OrbitChess/issues)
 
-An independent DevOrbit Build chess project, forked from [Chessroulette](https://github.com/movesthatmatter/chessroulette). The original project's copyright and MIT license are preserved in [LICENSE](LICENSE). Stockfish is distributed separately under GPLv3 with corresponding source and notices in the generated frontend.
+An independent DevOrbit Build chess project, forked from [Chessroulette](https://github.com/movesthatmatter/chessroulette). The original project's copyright and MIT license are preserved in [LICENSE](LICENSE). Stockfish is distributed separately under GPLv3 with corresponding source and notices in the generated frontend. Optional hosted chess-board artwork and local appearance settings are documented in [Appearance](docs/APPEARANCE.md).
 
 **Play:** [chess.devorbit.co.za](https://chess.devorbit.co.za/) · **Community:** [DevOrbit Build](https://build.devorbit.co.za/)
 

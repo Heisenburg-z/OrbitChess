@@ -1,3 +1,4 @@
+import {rememberAppearanceOwner} from './accountAppearanceSession';
 export type Color='w'|'b';
 export type Square=string;
 export const timeFormats={bullet:{label:'Bullet',time:'1 + 0'},blitz3:{label:'Blitz',time:'3 + 0'},blitz:{label:'Blitz',time:'3 + 2'},rapid:{label:'Rapid',time:'10 + 0'},classical:{label:'Classical',time:'30 + 0'}} as const;
@@ -40,9 +41,7 @@ export async function checkPublicHealth(format:TimeFormat='rapid'){if(!publicApi
 export const newSession=()=>request<{token:string}>('session',{});
 export const command=(action:'status'|'join'|'cancel'|'resign'|'move'|'ready'|'draw'|'premove'|'chat',token:string,body:object={})=>request<State>(action,body,token);
 
-const accountKey='orbit-player-account-v1';
-export function readAccountToken(){try{return sessionStorage.getItem(accountKey)||'';}catch{return '';}}
-export function saveAccountToken(token:string){try{if(token)sessionStorage.setItem(accountKey,token);else sessionStorage.removeItem(accountKey);}catch{/* no persistent browser secret */}}
+export {readAccountToken,saveAccountToken} from './accountAppearanceSession';
 export type Rating={category:'bullet'|'blitz'|'rapid'|'classical';elo:number;played:number;wins:number;losses:number;draws:number};
 export type PlayerProfile={handle:string;joinedAt:number;emailVerified:boolean;ratings:Rating[];blockedPlayers?:string[];chatSuspended?:boolean;googleLinked?:boolean};
 export type SavedGame={friendly?:boolean;id:string;format:TimeFormat;status:'rated'|'unrated'|'aborted';startedAt:number;endedAt:number;opponent:string;color:Color;winner:Color|null;reason:Result['reason'];plies:number;ratingBefore:number|null;ratingAfter:number|null;ratingChange:number|null};
@@ -56,7 +55,7 @@ export const accountRegister=(handle:string,password:string,email:string,publicP
 export const accountLogin=(handle:string,password:string)=>request<LoginResult>('account/login',{handle,password});
 export const accountVerify=(token:string,code:string)=>request<VerifiedAccount>('account/verify',{code},token);
 export const accountResend=(token:string,email?:string)=>request<{delivery:'sent';email:string}>('account/resend',email?{email}:{},token);
-export const accountProfile=(token:string)=>request<PlayerProfile>('account/profile',{},token);
+export const accountProfile=async(token:string)=>{const profile=await request<PlayerProfile>('account/profile',{},token);rememberAppearanceOwner(token,profile);return profile;};
 export const accountHistory=(token:string,offset=0)=>request<{games:SavedGame[];nextOffset:number|null}>('account/history',{offset},token);
 export const accountGame=(token:string,id:string)=>request<SavedGameDetail>('account/game',{id},token);
 export const accountUnblock=(token:string,handle:string)=>request<{blockedPlayers:string[]}>('account/unblock',{handle},token);

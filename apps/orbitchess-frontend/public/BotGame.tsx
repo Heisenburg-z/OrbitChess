@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Chess, type Square} from 'chess.js';
 import Link from '../link';
+import {AppearancePiece,PersonalAvatar,appearanceBoardProps,useAppearance} from './Appearance';
 import {PRACTICE_BOTS as LEVELS} from './practiceBots';
 import {PracticeBotAvatar} from './PracticeBotAvatar';
 import {BookMoveBadge,OpeningBookSummary,useOpeningBook} from './OpeningBookSummary';
@@ -14,9 +15,10 @@ const names:Record<string,string>={p:'pawn',r:'rook',n:'knight',b:'bishop',q:'qu
 const colorName=(c:Color)=>c==='w'?'White':'Black';
 const reverse=(str:string)=>str.split('').reverse().join('');
 function replay(moves:string[]){const chess=new Chess();for(const move of moves)chess.move(move);return chess;}
-function Piece({color,type}:{color:Color;type:string}){return <img className="public-piece" alt="" draggable={false} src={'/pieces/'+color+type.toUpperCase()+'.svg'}/>;}
+function Piece({color,type}:{color:Color;type:string}){return <AppearancePiece className="public-piece" color={color} type={type}/>;}
 
 export function BotGame({initialMoves=EMPTY_MOVES,back='/'}:{initialMoves?:string[];back?:string}){
+  const {preferences}=useAppearance();
   const initialPosition=useMemo(()=>replay(initialMoves),[initialMoves]);
   const [level,setLevel]=useState(0),[color,setColor]=useState<Color>(()=>initialPosition.turn());
   const [game,setGame]=useState<Game|null>(null),[selected,setSelected]=useState<Square|null>(null);
@@ -126,7 +128,7 @@ export function BotGame({initialMoves=EMPTY_MOVES,back='/'}:{initialMoves?:strin
       <div className="public-game-grid">
         <section className="public-board-zone">
           <div className="public-player bot-opponent-row"><PracticeBotAvatar bot={opponent}/><div><strong>{opponent.name}</strong><small>{opponent.label} · Stockfish</small></div><span className={'public-turn '+(!ended&&!humanTurn?'active':'')}>{ended?'Finished':!humanTurn?'To move':'Computer'}</span></div>
-          <div className="public-board-wrap"><div className="public-board-surface"><div className="public-board" aria-label="Practice chessboard">
+          <div className="public-board-wrap"><div className="public-board-surface"><div className="public-board" {...appearanceBoardProps(preferences.board)} aria-label="Practice chessboard">
             {(game.color==='w'?'87654321':reverse('87654321')).split('').flatMap((rank,row)=>(game.color==='w'?'abcdefgh':reverse('abcdefgh')).split('').map((file,col)=>{
               const square=(file+rank) as Square,piece=chess.get(square),target=legal.some(m=>m.to===square),recent=last?.from===square||last?.to===square;
               return <button key={square} data-square={square} type="button" aria-label={square+(piece?' '+colorName(piece.color)+' '+names[piece.type]:' empty')+(displayedBook&&last?.to===square?' · Book move':'')} aria-pressed={selected===square}
@@ -140,7 +142,7 @@ export function BotGame({initialMoves=EMPTY_MOVES,back='/'}:{initialMoves?:strin
               </button>;
             }))}
           </div></div></div>
-          <div className="public-player"><span className="public-avatar">♙</span><div><strong>You</strong><small>{colorName(game.color)}</small></div><span className={'public-turn '+(humanTurn?'active':'')}>{ended?'Finished':humanTurn?'Your move':'Waiting'}</span></div>
+          <div className="public-player"><PersonalAvatar kind="game" allowUnidentified fallback="♙"/><div><strong>You</strong><small>{colorName(game.color)}</small></div><span className={'public-turn '+(humanTurn?'active':'')}>{ended?'Finished':humanTurn?'Your move':'Waiting'}</span></div>
           {promotion&&<div className="public-promotion" role="group" aria-label="Choose promotion"><span>Promote to</span>{(['q','r','b','n'] as const).map(p=><button key={p} aria-label={'Promote to '+names[p]} onClick={()=>{const snapshot=current.current;if(snapshot)append(snapshot,promotion.from,promotion.to,p);}}><Piece color={game.color} type={p}/></button>)}<button onClick={()=>setPromotion(null)}>Cancel</button></div>}
           <div className="public-actions">
             {!ended&&<button className="orbit-cta public-resign" onClick={()=>{const snapshot=current.current;if(snapshot)replace({...snapshot,resigned:true});}}>Resign</button>}
