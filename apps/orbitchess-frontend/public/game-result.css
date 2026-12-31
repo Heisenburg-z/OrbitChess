@@ -1,0 +1,40 @@
+.finish-overlay{--finish-accent:#80efb2;--finish-glow:#44df8d30;color:#eaf4ed;background:#11251e;border:1px solid #436f56;border-radius:20px;width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;margin:auto;overflow:auto;box-shadow:0 30px 100px #000b;box-sizing:border-box}
+.finish-overlay.loss{--finish-accent:#ff8181;--finish-glow:#ff464625;border-color:#825054}
+.finish-overlay.draw,.finish-overlay.neutral{--finish-accent:#f4d28a;--finish-glow:#f4c56320;border-color:#776742}
+.finish-overlay::backdrop{background:#07100ddd;backdrop-filter:blur(5px)}
+.finish-inner{position:relative;padding:clamp(16px,4vw,28px);text-align:center;background:radial-gradient(ellipse at top,var(--finish-glow),transparent 52%);min-width:0}
+.finish-inner *{box-sizing:border-box}
+.finish-dismiss{position:absolute;top:10px;right:10px;width:38px;height:38px;border-radius:10px;border:1px solid #65837066;background:#192f26;color:#eaf4ed;font-size:1.6rem;line-height:1;cursor:pointer}
+.finish-eyebrow{display:flex;align-items:center;justify-content:center;gap:5px;padding-inline:30px;font-weight:800;letter-spacing:.08em;font-size:.67rem;color:#b5c9ba}
+.finish-eyebrow img{width:22px;height:22px}
+.finish-medallion{width:82px;height:82px;border-radius:50%;margin:17px auto 9px;display:grid;place-items:center;color:var(--finish-accent);font-size:2.9rem;border:1px solid var(--finish-accent);box-shadow:0 0 0 7px var(--finish-glow),0 0 36px var(--finish-glow);background:#182d24}
+.finish-inner h1{margin:5px 0;color:var(--finish-accent);font-size:clamp(2rem,5.5vw,3rem);font-weight:900;letter-spacing:-.055em;line-height:1.08;text-wrap:balance}
+.finish-reason{margin:6px 0 18px;color:#bfd0c5;font-size:.9rem}
+.finish-matchup{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;padding:10px 8px;background:#1b3529;border-radius:12px;border:1px solid #3f5d50;margin-bottom:12px}
+.finish-player{display:grid;justify-items:center;gap:4px;min-width:0}
+.finish-player .public-avatar{height:40px;width:40px;min-width:40px}
+.finish-player.finish-winner .public-avatar{outline:2px solid #71e9a5;outline-offset:2px}
+.finish-player>div{min-width:0;max-width:100%}
+.finish-color{display:block;font-size:.65rem;color:#abd0b8;font-weight:700}
+.finish-player strong{display:block;min-width:0;font-size:.8rem;overflow-wrap:anywhere}
+.finish-player strong .country-flag{margin-inline-end:3px}
+.finish-player strong .country-flag img{width:16px;height:12px}
+.finish-score{font-weight:900;font-size:1.18rem;white-space:nowrap;color:#eaf4ed}
+.finish-rating{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:12px;background:#1a3026;border:1px solid #456354;border-radius:11px;padding:12px 14px;margin-bottom:16px;font-variant-numeric:tabular-nums}
+.finish-rating.gain{background:#103b25;border-color:#55bb7c}
+.finish-rating.loss{background:#462529;border-color:#d76a70}
+.finish-rating small{display:block;font-size:.7rem;color:#d0ded3;font-weight:650}
+.finish-rating strong{font-size:1.2rem;display:block;overflow-wrap:anywhere}
+.finish-rating b{font-size:2rem;line-height:1;font-weight:900;color:#b9cec0;white-space:nowrap}
+.finish-rating b small{display:inline;font-size:.65rem;color:inherit;font-weight:800}
+.finish-rating.gain b{color:#6aff9d}.finish-rating.loss b{color:#ff878c}
+.finish-actions{display:grid;gap:8px}
+.finish-actions .orbit-cta{width:100%;min-height:49px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:850;font-size:.92rem;text-align:center}
+.finish-review{border-color:#8aab94}
+.finish-footnote{font-size:.72rem;color:#b4c7b9;margin:12px 2px 0;line-height:1.5}
+.chess-sound-toggle{display:inline-flex;align-items:center;gap:5px;font-size:.75rem;white-space:nowrap}
+@media(max-width:360px){.finish-matchup{gap:5px;padding:8px 5px}.finish-score{font-size:1rem}.finish-player strong{font-size:.72rem}.finish-eyebrow{font-size:.6rem}.finish-medallion{width:66px;height:66px;font-size:2.5rem;margin-top:13px}}
+@media(prefers-reduced-motion:no-preference){.finish-overlay[open]{animation:finish-enter .2s ease-out}@keyframes finish-enter{from{opacity:0;transform:translateY(9px) scale(.985)}to{opacity:1;transform:none}}}
+/* Account/chat panels cannot widen the board viewport at narrow sizes. */
+.public-game-info{box-sizing:border-box;min-width:0}
+.finish-overlay{max-width:calc(100vw - 16px)}
