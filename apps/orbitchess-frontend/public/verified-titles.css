@@ -1,0 +1,13 @@
+.verified-title-badge{display:inline-flex;align-items:center;justify-content:center;background:#a61d29;color:#fff;border:1px solid #f39aa1;border-radius:4px;font:800 .74em/1.25 system-ui,sans-serif;letter-spacing:.02em;padding:.16em .37em;margin-inline-end:.36em;flex:none;vertical-align:.1em;white-space:nowrap}
+.title-panel,.title-form,.title-list,.title-review-card{min-width:0;display:grid;gap:.65rem}
+.title-form label,.title-list label{font-size:.82rem;font-weight:650}
+.title-form input:not([type=checkbox]),.title-form select,.title-list select,.title-list textarea{width:100%;min-width:0;max-width:100%;box-sizing:border-box;border:1px solid #607c6f;background:#192a24;color:#f1f5f3;border-radius:6px;padding:.65rem}
+.title-check{display:flex;align-items:flex-start;gap:.5rem;line-height:1.5}
+.title-check input{accent-color:#a0e6b4;flex:none;margin-top:.25rem}
+.title-review-card{background:#132921;border:1px solid #486550;padding:.8rem;border-radius:9px}
+.title-review-heading{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.35rem}
+.title-status{text-transform:capitalize;color:#b5ddc2;font-size:.8rem}
+.title-reference{overflow-wrap:anywhere}
+.title-actions{display:flex;flex-wrap:wrap;gap:.45rem}
+.title-review-card p,.title-review-card small{overflow-wrap:anywhere;white-space:pre-wrap}
+.title-list a{color:#b5efc6;text-decoration:underline}

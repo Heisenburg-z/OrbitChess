@@ -17,7 +17,7 @@ function normalizeEmail(email){if(typeof email!=='string')throw new LobbyError('
 function maskedEmail(email){if(!email)return null;const [local,domain]=email.split('@');return local.slice(0,1)+'***@'+domain;}
 /** Server-derived zero-sum provisional Elo; only rated completed registered games. */
 function elo(white,black,result){const score=result==='w'?1:result==='b'?0:.5;const expected=1/(1+10**((black-white)/400));const delta=Math.round(32*(score-expected));return {white:white+delta,black:black-delta};}
-function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMail=null,sendResetMail=null,google=null,verificationKey=randomBytes(32),botArenaEnabled=false}={}){
+function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMail=null,sendResetMail=null,google=null,verificationKey=randomBytes(32),botArenaEnabled=false,titleModeratorIds=[],sendTitleNotification=null}={}){
  const db=new DatabaseSync(filename);
  db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
  CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, handle TEXT NOT NULL UNIQUE COLLATE NOCASE, salt BLOB NOT NULL, password BLOB NOT NULL, created INTEGER NOT NULL);
@@ -177,12 +177,13 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
  function initializeSignupPrivacy(id,publicProfile){
    social.setPrivacy(id,{profile:publicProfile,history:false,presence:false});
  }
+ const titles=require('./verified-titles.cjs').openTitles(db,{now,transaction,moderatorIds:titleModeratorIds,notify:sendTitleNotification});
  const authSecurity=require('./account-security.cjs').accountSecurity({db,now,hash,transaction,issue,profile,normalizeEmail,validateCredentials:validCredentials,signupPublicProfile,profileChoices,initializeSignupPrivacy,maxAccounts,sendResetMail,google,onRevoke:id=>social?.forget(id)});
  function profile(id){
    const account=getUser(id);if(!account||account.verified_at===null)throw new LobbyError('Verify your email to access this account.',401);
    const rows=db.prepare('SELECT category,elo,played,wins,losses,draws FROM ratings WHERE account_id=?').all(id);
    const ratings=groups.map(g=>rows.find(r=>r.category===g)).filter(Boolean);
-   return {country:account.country??null,avatar:account.avatar??null,handle:account.handle,joinedAt:account.created,emailVerified:true,googleLinked:authSecurity.googleLinked(id),ratings,blockedPlayers:safety.blocks(id),chatSuspended:safety.suspended(id)};
+   return {title:titles.badge(id),country:account.country??null,avatar:account.avatar??null,handle:account.handle,joinedAt:account.created,emailVerified:true,googleLinked:authSecurity.googleLinked(id),ratings,blockedPlayers:safety.blocks(id),chatSuspended:safety.suspended(id)};
  }
  // Profile identity is explicit and optional; do not infer from device/provider.
  function profileChoices(body,signup=false){
@@ -204,7 +205,7 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
  function identity(id,viewer,format){
    const user=getUser(id),rating=db.prepare('SELECT elo FROM ratings WHERE account_id=? AND category=?').get(id,groupOf(format));
    const visible=viewer===id||((!viewer||!safety.incompatible(viewer,id))&&social.privacy(id).profile);
-   return {country:visible?user?.country??null:null,avatar:visible?user?.avatar??null:null,elo:visible?rating?.elo??null:null};
+   return {title:visible?titles.badge(id):null,country:visible?user?.country??null:null,avatar:visible?user?.avatar??null:null,elo:visible?rating?.elo??null:null};
  }
  function begin(game){
    const {id,whiteId,blackId,format,fen,friendly=false}=game;
@@ -232,7 +233,7 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
  }
  function viewRow(row,id){
    const white=row.white_id===id,before=white?row.white_before:row.black_before,after=white?row.white_after:row.black_after;
-   return {id:row.id,format:row.format,status:row.status,friendly:!!row.friendly,startedAt:row.started,endedAt:row.ended,opponent:white?row.black_handle:row.white_handle,color:white?'w':'b',winner:row.winner,reason:row.reason,plies:JSON.parse(row.moves).length,ratingBefore:before,ratingAfter:after,ratingChange:before===null?null:after-before};
+   return {id:row.id,format:row.format,status:row.status,friendly:!!row.friendly,startedAt:row.started,endedAt:row.ended,opponent:white?row.black_handle:row.white_handle,opponentTitle:identity(white?row.black_id:row.white_id,id,row.format).title,color:white?'w':'b',winner:row.winner,reason:row.reason,plies:JSON.parse(row.moves).length,ratingBefore:before,ratingAfter:after,ratingChange:before===null?null:after-before};
  }
  const select='SELECT g.*,w.handle AS white_handle,b.handle AS black_handle FROM games g JOIN accounts w ON w.id=g.white_id JOIN accounts b ON b.id=g.black_id';
  function history(id,offset=0){if(!Number.isInteger(offset)||offset<0||offset>10000)throw new LobbyError('Invalid page.');
@@ -243,11 +244,11 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
    const row=db.prepare(select+" WHERE g.id=? AND (white_id=? OR black_id=?) AND g.status<>'active'").get(gameId,id,id);
    if(!row)throw new LobbyError('Game not found.',404);
    const white=identity(row.white_id,id,row.format),black=identity(row.black_id,id,row.format);
-   return {...viewRow(row,id),moves:JSON.parse(row.moves),fen:row.fen,white:row.white_handle,black:row.black_handle,whiteCountry:white.country,blackCountry:black.country,whiteAvatar:white.avatar,blackAvatar:black.avatar,whiteElo:white.elo,blackElo:black.elo};
+   return {...viewRow(row,id),moves:JSON.parse(row.moves),fen:row.fen,white:row.white_handle,black:row.black_handle,whiteCountry:white.country,blackCountry:black.country,whiteAvatar:white.avatar,blackAvatar:black.avatar,whiteTitle:white.title,blackTitle:black.title,whiteElo:white.elo,blackElo:black.elo};
  }
- const social=require('./social.cjs').openSocial(db,{now,safety,profile,history,game});
+ const social=require('./social.cjs').openSocial(db,{now,safety,profile,history,game,titles});
  let botArena=null;
  if(botArenaEnabled){try{botArena=require('./bot-arena.cjs').openBotArena(db,{now});}catch{console.error('Bot Arena unavailable; human account services remain active.');}}
- return {botArena,social,setCountry,setIdentity,identity,register,login,authenticate,authenticatePending,resend,verify,logout,getUser,profile,begin,checkpoint,finish,history,game,safety,authSecurity,mailConfigured:!!sendVerificationMail,close:()=>db.close()};
+ return {botArena,social,titles,setCountry,setIdentity,identity,register,login,authenticate,authenticatePending,resend,verify,logout,getUser,profile,begin,checkpoint,finish,history,game,safety,authSecurity,mailConfigured:!!sendVerificationMail,close:()=>db.close()};
 }
 module.exports={openAccounts,elo,groupOf};

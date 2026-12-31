@@ -1,3 +1,5 @@
+import {TitleBadge} from './TitleBadge';
+import {TitlePanel} from './TitlePanel';
 import {CountryFlag,CountrySetting} from './CountryFlag';
 import React,{useEffect,useRef,useState} from 'react';
 import Link from '../link';
@@ -81,7 +83,7 @@ export function AccountPage(){
      <button className="account-switch" onClick={()=>{setRegistering(v=>!v);setPublicProfile(true);setIdentity(emptyIdentity);setHandle('');setError('');setPassword('');setEmail('');}} disabled={busy}>{registering?'Already have an account? Sign in':'New player? Create an account'}</button>
      <Link className="orbit-cta" href="/">Continue as guest</Link>
    </section>:<>
-    <section className="account-intro player-hub-identity"><div><p className="orbit-eyebrow">PLAYER ACCOUNT · EMAIL VERIFIED</p><div className="profile-identity-heading"><CountryFlag country={profile.country}/><ProfileAvatar avatar={profile.avatar} handle={profile.handle}/><PlayerHandle handle={profile.handle}/></div><p>Choose a ranked game, review your matches, and manage your account.</p></div></section>
+    <section className="account-intro player-hub-identity"><div><p className="orbit-eyebrow">PLAYER ACCOUNT · EMAIL VERIFIED</p><div className="profile-identity-heading"><CountryFlag country={profile.country}/><ProfileAvatar avatar={profile.avatar} handle={profile.handle}/><TitleBadge title={profile.title}/><PlayerHandle handle={profile.handle}/></div><p>Choose a ranked game, review your matches, and manage your account.</p></div></section>
     <HubTabs prefix="account" label="Account sections" tabs={accountTabs} active={active} onSelect={select}/>
     <HubPanel prefix="account" id="play" active={active}>
     <div className="rating-grid">{profile.ratings.map(r=><article key={r.category}><span>{categoryNames[r.category]}</span><strong>{r.elo}</strong><small>{r.played} rated · {r.wins} W / {r.draws} D / {r.losses} L</small></article>)}</div>
@@ -90,7 +92,7 @@ export function AccountPage(){
      <Link className="orbit-cta orbit-cta--primary" href={'/play?mode=ranked&format='+format}>Play ranked</Link></section>
     <section className="account-panel"><span className="orbit-eyebrow">PLANNED</span><h2>Social chess</h2><p>Camera, microphone and chat with other signed-in players. Public access will follow a controlled media and safety pilot.</p><button className="orbit-cta" disabled>Coming later</button></section></div>
     </HubPanel>
-    <HubPanel prefix="account" id="settings" active={active}>{profile.avatar===undefined?<CountrySetting country={profile.country} token={token.current} onSaved={country=>setProfile(old=>old?{...old,country}:old)}/>:<ProfileIdentitySetting country={profile.country} avatar={profile.avatar} handle={profile.handle} token={token.current} onSaved={identity=>setProfile(old=>old?{...old,...identity}:old)}/>}
+    <HubPanel prefix="account" id="settings" active={active}>{active==='settings'&&profile.title!==undefined&&<TitlePanel token={token.current} onTitle={title=>setProfile(old=>old?{...old,title}:old)}/>}{profile.avatar===undefined?<CountrySetting country={profile.country} token={token.current} onSaved={country=>setProfile(old=>old?{...old,country}:old)}/>:<ProfileIdentitySetting country={profile.country} avatar={profile.avatar} handle={profile.handle} token={token.current} onSaved={identity=>setProfile(old=>old?{...old,...identity}:old)}/>}
 
     <section className="account-panel player-overview-actions"><div><h2>Board and avatar appearance</h2><p>Personalize your board, pieces and local avatar.</p></div><Link className="orbit-cta" href="/dashboard?tab=appearance">Appearance settings</Link></section>
     <section className="account-panel player-overview-actions"><div><h2>Profile privacy</h2><p>Control your public profile, game history and online status.</p></div><Link className="orbit-cta" href="/dashboard?tab=privacy">Privacy settings</Link></section>

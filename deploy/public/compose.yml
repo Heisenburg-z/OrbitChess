@@ -9,6 +9,8 @@ services:
       ORBIT_PUBLIC_EDGE: cloudflare
       ORBIT_ACCOUNTS_DB: /data/accounts.sqlite
       ORBIT_VIDEO_PILOT: "${ORBIT_VIDEO_PILOT:-0}"
+      ORBIT_TITLE_MODERATOR_IDS: "${ORBIT_TITLE_MODERATOR_IDS:-}"
+      ORBIT_TITLE_REVIEWER_EMAIL: "${ORBIT_TITLE_REVIEWER_EMAIL:-}"
       ORBIT_BOT_ARENA: "${ORBIT_BOT_ARENA:-0}"
     volumes:
       - account-data:/data

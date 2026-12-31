@@ -7,7 +7,7 @@ const MINUTE=60_000;
 const unavailable=()=>new LobbyError('Player or game not found.',404);
 const pair=(a,b)=>a<b?[a,b]:[b,a];
 const categories=['bullet','blitz','rapid','classical'];
-function openSocial(db,{now=Date.now,safety,profile,history,game}){
+function openSocial(db,{now=Date.now,safety,profile,history,game,titles}){
   db.exec(`
     CREATE TABLE IF NOT EXISTS player_privacy(account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
       profile INTEGER NOT NULL DEFAULT 0 CHECK(profile IN (0,1)),
@@ -39,7 +39,7 @@ function openSocial(db,{now=Date.now,safety,profile,history,game}){
   function presence(me,id,p){return p.presence&&(me===id||relation(me,id)==='friend'||p.profile)?seen(id):null;}
   function playerSummary(me,row,p=privacy(row.id)){
     const rows=db.prepare('SELECT category,elo,played,wins,losses,draws FROM ratings WHERE account_id=?').all(row.id);
-    return {country:row.country??null,avatar:row.avatar??null,handle:row.handle,joinedAt:row.created,self:me===row.id,online:presence(me,row.id,p),ratings:categories.map(c=>rows.find(r=>r.category===c)).filter(Boolean),relationship:relation(me,row.id),historyShared:p.history&&p.profile};
+    return {title:titles.badge(row.id),country:row.country??null,avatar:row.avatar??null,handle:row.handle,joinedAt:row.created,self:me===row.id,online:presence(me,row.id,p),ratings:categories.map(c=>rows.find(r=>r.category===c)).filter(Boolean),relationship:relation(me,row.id),historyShared:p.history&&p.profile};
   }
   function setPrivacy(id,body){
     if(['profile','history','presence'].some(k=>typeof body[k]!=='boolean')||body.history&&!body.profile)throw new LobbyError('Choose valid privacy settings. Public history requires a public profile.');
@@ -80,7 +80,7 @@ function openSocial(db,{now=Date.now,safety,profile,history,game}){
       const rank=publicProfile&&mine.played>0?db.prepare('SELECT COUNT(*)+1 AS rank '+eligibility+' AND r.played>0 AND r.elo>?').get(category,mine.elo).rank:null;
       my={elo:mine.elo,played:mine.played,rank,publicProfile};
     }
-    return {category,entries:rows.slice(0,20).map(r=>({country:r.country??null,avatar:r.avatar??null,handle:r.handle,elo:r.elo,played:r.played,wins:r.wins,losses:r.losses,draws:r.draws,rank:r.rank,self:r.id===me})),...counts,my,nextOffset:rows.length>20?offset+20:null};
+    return {category,entries:rows.slice(0,20).map(r=>({title:titles.badge(r.id),country:r.country??null,avatar:r.avatar??null,handle:r.handle,elo:r.elo,played:r.played,wins:r.wins,losses:r.losses,draws:r.draws,rank:r.rank,self:r.id===me})),...counts,my,nextOffset:rows.length>20?offset+20:null};
   }
   const gameSelect=`SELECT g.id,g.format,g.started,g.ended,g.reason,g.winner,g.moves,g.fen,g.friendly,g.white_id,g.black_id,w.handle AS white,b.handle AS black,w.country AS whiteCountry,b.country AS blackCountry,w.avatar AS whiteAvatar,b.avatar AS blackAvatar
     FROM games g JOIN accounts w ON w.id=g.white_id JOIN accounts b ON b.id=g.black_id
@@ -89,7 +89,7 @@ function openSocial(db,{now=Date.now,safety,profile,history,game}){
     AND g.reason NOT IN ('not-ready','time-limit','move-limit') AND NOT(g.reason='disconnected' AND g.winner IS NULL) AND json_array_length(g.moves)>=2 AND w.verified_at IS NOT NULL AND b.verified_at IS NOT NULL
     AND wp.profile=1 AND wp.history=1 AND bp.profile=1 AND bp.history=1
     AND NOT EXISTS(SELECT 1 FROM player_blocks bl WHERE (bl.blocker=? AND (bl.blocked=w.id OR bl.blocked=b.id)) OR (bl.blocked=? AND (bl.blocker=w.id OR bl.blocker=b.id)))`;
-  function gameSummary(r){return {id:r.id,format:r.format,friendly:!!r.friendly,startedAt:r.started,endedAt:r.ended,reason:r.reason,winner:r.winner,white:r.white,black:r.black,whiteCountry:r.whiteCountry??null,blackCountry:r.blackCountry??null,whiteAvatar:r.whiteAvatar??null,blackAvatar:r.blackAvatar??null,plies:JSON.parse(r.moves).length};}
+  function gameSummary(r){return {id:r.id,format:r.format,friendly:!!r.friendly,startedAt:r.started,endedAt:r.ended,reason:r.reason,winner:r.winner,white:r.white,black:r.black,whiteCountry:r.whiteCountry??null,blackCountry:r.blackCountry??null,whiteAvatar:r.whiteAvatar??null,blackAvatar:r.blackAvatar??null,whiteTitle:titles.badge(r.white_id),blackTitle:titles.badge(r.black_id),plies:JSON.parse(r.moves).length};}
   function viewProfile(me,{handle,offset=0}={}){
     page(offset);const row=lookup(handle);if(!row||!compatible(me,row.id)||(!privacy(row.id).profile&&me!==row.id))throw unavailable();
     const p=privacy(row.id),out=playerSummary(me,row,p);
@@ -117,7 +117,7 @@ function openSocial(db,{now=Date.now,safety,profile,history,game}){
   function publicGame(me,{id}={}){
     if(typeof id!=='string'||!ID.test(id))throw unavailable();
     if(me){
-      try{const saved=game(me,id);return {id:saved.id,format:saved.format,friendly:!!saved.friendly,startedAt:saved.startedAt,endedAt:saved.endedAt,reason:saved.reason,winner:saved.winner,moves:saved.moves,fen:saved.fen,white:saved.white,black:saved.black,whiteCountry:saved.whiteCountry,blackCountry:saved.blackCountry,whiteAvatar:saved.whiteAvatar,blackAvatar:saved.blackAvatar,whiteElo:saved.whiteElo,blackElo:saved.blackElo,plies:saved.plies};}
+      try{const saved=game(me,id);return {id:saved.id,format:saved.format,friendly:!!saved.friendly,startedAt:saved.startedAt,endedAt:saved.endedAt,reason:saved.reason,winner:saved.winner,moves:saved.moves,fen:saved.fen,white:saved.white,black:saved.black,whiteCountry:saved.whiteCountry,blackCountry:saved.blackCountry,whiteAvatar:saved.whiteAvatar,blackAvatar:saved.blackAvatar,whiteTitle:saved.whiteTitle,blackTitle:saved.blackTitle,whiteElo:saved.whiteElo,blackElo:saved.blackElo,plies:saved.plies};}
       catch(e){if(e.status!==404)throw e;}
     }
     const r=db.prepare(gameSelect+' AND g.id=?').get(me,me,id);if(!r)throw unavailable();

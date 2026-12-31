@@ -1,3 +1,4 @@
+import {TitleBadge} from './TitleBadge';
 import {ProfileAvatar} from './ProfileIdentity';
 import {CountryFlag} from './CountryFlag';
 import React,{useEffect,useRef,useState} from 'react';
@@ -17,7 +18,7 @@ type Category=Rating['category'];
 function PlayerRow({entry}:{entry:LeaderboardEntry}){
  return <tr className={entry.self?'leader-row-self':undefined}>
    <td><span className={'leader-rank'+(entry.rank!==null&&entry.rank<=3?' leader-medal':'')}>{entry.rank===null?'—':'#'+entry.rank}</span></td>
-   <td><Link className="leader-player" href={'/players/'+encodeURIComponent(entry.handle)}><CountryFlag country={entry.country}/><ProfileAvatar kind="leader" avatar={entry.avatar} handle={entry.handle}/><span>{entry.handle}{entry.self&&<small> · You</small>}</span></Link></td>
+   <td><Link className="leader-player" href={'/players/'+encodeURIComponent(entry.handle)}><CountryFlag country={entry.country}/><ProfileAvatar kind="leader" avatar={entry.avatar} handle={entry.handle}/><span><TitleBadge title={entry.title}/>{entry.handle}{entry.self&&<small> · You</small>}</span></Link></td>
    <td><strong>{entry.elo}</strong>{entry.played===0&&<small className="leader-unranked">Unranked</small>}</td>
    <td>{entry.played}<small className="leader-record">{entry.wins}W {entry.losses}L {entry.draws}D</small></td>
  </tr>;
