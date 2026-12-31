@@ -3,6 +3,7 @@ import {Chess, type Square} from 'chess.js';
 import Link from '../link';
 import {PRACTICE_BOTS as LEVELS} from './practiceBots';
 import {PracticeBotAvatar} from './PracticeBotAvatar';
+import {BookMoveBadge,OpeningBookSummary,useOpeningBook} from './OpeningBookSummary';
 import './practice-bots.css';
 
 const EMPTY_MOVES:string[]=[];
@@ -24,6 +25,8 @@ export function BotGame({initialMoves=EMPTY_MOVES,back='/'}:{initialMoves?:strin
   const [error,setError]=useState(''),[retry,setRetry]=useState(0);
   const sequence=useRef(0),drag=useRef<Square|null>(null),current=useRef<Game|null>(null);
   const chess=useMemo(()=>replay(game?.moves??[]),[game?.moves]);
+  const book=useOpeningBook(game?.moves??EMPTY_MOVES,undefined,!!game);
+  const displayedBook=!!game&&book.bookPlies.has(game.moves.length);
   const ended=!!game&&(game.resigned||chess.isGameOver());
   const humanTurn=!!game&&!ended&&chess.turn()===game.color;
   const history=chess.history({verbose:true});
@@ -126,14 +129,14 @@ export function BotGame({initialMoves=EMPTY_MOVES,back='/'}:{initialMoves?:strin
           <div className="public-board-wrap"><div className="public-board-surface"><div className="public-board" aria-label="Practice chessboard">
             {(game.color==='w'?'87654321':reverse('87654321')).split('').flatMap((rank,row)=>(game.color==='w'?'abcdefgh':reverse('abcdefgh')).split('').map((file,col)=>{
               const square=(file+rank) as Square,piece=chess.get(square),target=legal.some(m=>m.to===square),recent=last?.from===square||last?.to===square;
-              return <button key={square} data-square={square} type="button" aria-label={square+(piece?' '+colorName(piece.color)+' '+names[piece.type]:' empty')} aria-pressed={selected===square}
+              return <button key={square} data-square={square} type="button" aria-label={square+(piece?' '+colorName(piece.color)+' '+names[piece.type]:' empty')+(displayedBook&&last?.to===square?' · Book move':'')} aria-pressed={selected===square}
                 className={'public-square '+((row+col)%2?'dark':'light')+(selected===square?' selected':'')+(target?' legal':'')+(recent?' last':'')} onClick={()=>click(square)}
                 draggable={humanTurn&&!promotion&&piece?.color===game.color}
                 onDragStart={e=>{if(!humanTurn||promotion||piece?.color!==game.color){e.preventDefault();return;}drag.current=square;setSelected(square);e.dataTransfer.setData('text/plain',square);e.dataTransfer.effectAllowed='move';}}
                 onDragOver={e=>{if(drag.current)e.preventDefault();}}
                 onDrop={e=>{e.preventDefault();const from=drag.current;drag.current=null;if(from&&!promotion)tryMove(from,square);}}
                 onDragEnd={()=>{drag.current=null;}}>
-                {col===0&&<span className="public-coordinate rank">{rank}</span>}{row===7&&<span className="public-coordinate file">{file}</span>}{piece&&<Piece color={piece.color} type={piece.type}/>}
+                {col===0&&<span className="public-coordinate rank">{rank}</span>}{row===7&&<span className="public-coordinate file">{file}</span>}{piece&&<Piece color={piece.color} type={piece.type}/>}{displayedBook&&last?.to===square&&<BookMoveBadge size="board"/>}
               </button>;
             }))}
           </div></div></div>
@@ -148,7 +151,7 @@ export function BotGame({initialMoves=EMPTY_MOVES,back='/'}:{initialMoves?:strin
         <aside className="public-game-info"><div className="bot-active-profile" style={{'--bot-accent':opponent.color,'--bot-bg':opponent.bg} as React.CSSProperties}><PracticeBotAvatar bot={opponent}/><div><small>{opponent.label.toUpperCase()} · STOCKFISH</small><strong>{opponent.name}</strong><p>{opponent.title}</p></div></div><div className="orbit-eyebrow">LOCAL · UNRATED</div><h1 aria-live="polite">{resultLabel|| (humanTurn?'Your move':status==='error'?'Engine unavailable':status==='loading'?'Loading Stockfish…':opponent.name+' is thinking…')}</h1>
           {status!=='error'&&<p className="bot-speech" style={{'--bot-accent':opponent.color} as React.CSSProperties}>“{botLine}”</p>}
           {error&&status==='error'&&<><p role="alert">{error}</p><button className="orbit-cta" onClick={()=>setRetry(r=>r+1)}>Retry engine</button></>}
-          <div className="public-history"><h2>Move history</h2>{game.moves.length?<ol>{Array.from({length:Math.ceil(game.moves.length/2)},(_,i)=><li key={i}><span>{i+1}.</span><span>{game.moves[i*2]}</span><span>{game.moves[i*2+1]||'—'}</span></li>)}</ol>:<p>Make the first move.</p>}</div>
+          <OpeningBookSummary moves={game.moves} analysis={book}/><div className="public-history"><h2>Move history</h2>{game.moves.length?<ol>{Array.from({length:Math.ceil(game.moves.length/2)},(_,i)=><li key={i}><span>{i+1}.</span><span className="book-move-list">{game.moves[i*2]}{book.bookPlies.has(i*2+1)&&<BookMoveBadge/>}</span><span className="book-move-list">{game.moves[i*2+1]||'—'}{book.bookPlies.has(i*2+2)&&<BookMoveBadge/>}</span></li>)}</ol>:<p>Make the first move.</p>}</div>
           <p className="public-note">Untimed local practice. No game, rating or moves are sent to the online service. Difficulty changes apply to the next game.</p>
           <div className="bot-settings">{setup}</div><button className="orbit-cta orbit-cta--primary" onClick={()=>start()}>New practice game</button><button className="orbit-cta" onClick={()=>{if(!ended&&!window.confirm('Leave this practice game?'))return;replace(null);setError('');setStatus('idle');}}>Choose a different character</button>
           <small><a href="/engine/Copying.txt" target="_blank" rel="noreferrer">Stockfish GPLv3</a> · <a href="/engine/SOURCE.txt" target="_blank" rel="noreferrer">Source</a></small>

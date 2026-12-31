@@ -231,6 +231,9 @@ test('spectator reads protected by per-game consent, only bot data, current and 
   const finished=arena.watch(null,'game',{gameId:g.id}).game;
   assert.deepEqual(finished.result,{winner:'b',reason:'checkmate'});assert.equal(finished.revision,4);assert.equal(finished.moves[3],'Qh4#');
   assert.equal(arena.watch(null,'list',{}).finished[0].id,g.id);
+  assert.equal(arena.watch('a','list',{scope:'mine'}).finished[0].id,g.id);
+  assert.equal(arena.watch('c','list',{scope:'mine'}).finished.length,0);
+  assert.throws(()=>arena.watch(null,'list',{scope:'mine'}),/Sign in/);
   arena.manage('a','visibility',{botId:a.id,gameId:g.id,shared:false});
   assert.throws(()=>arena.watch(null,'game',{gameId:g.id}),/not found/);
   assert.equal(arena.watch('b','game',{gameId:g.id}).game.shared,false);

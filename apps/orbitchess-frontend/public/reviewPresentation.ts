@@ -11,7 +11,7 @@ export const gradeVisual={
  Blunder:{symbol:'??',color:'#ff576d',tone:'blunder'},
 } as const satisfies Record<MoveGrade,{symbol:string;color:string;tone:string}>;
 
-export type BoardMark={from:Square;to:Square;grade?:MoveGrade;kind?:'played'|'suggested'};
+export type BoardMark={from:Square;to:Square;grade?:MoveGrade;kind?:'played'|'suggested'|'book'};
 // A suggestion must be legal for the board currently displayed; stale or
 // malformed engine output never becomes a misleading arrow.
 export function suggestedMark(position:Chess|null,evaluation?:Evaluation):BoardMark|null{
@@ -20,9 +20,9 @@ export function suggestedMark(position:Chess|null,evaluation?:Evaluation):BoardM
  const legal=position.moves({verbose:true}).find(m=>m.from+m.to+(m.promotion??'')===uci);
  return legal?{from:legal.from,to:legal.to,kind:'suggested'}:null;
 }
-export function reviewMarks(review:boolean,exploring:boolean,last:{from:Square;to:Square}|null|undefined,grade:MoveGrade|undefined,position:Chess|null,evaluation?:Evaluation):BoardMark[]{
+export function reviewMarks(review:boolean,exploring:boolean,last:{from:Square;to:Square}|null|undefined,grade:MoveGrade|undefined,position:Chess|null,evaluation?:Evaluation,book=false):BoardMark[]{
  if(!review)return [];
- const played=!exploring&&last&&grade?{from:last.from,to:last.to,kind:'played' as const,grade}:null;
+ const played=!exploring&&last&&grade?{from:last.from,to:last.to,kind:'played' as const,grade}:book&&last?{from:last.from,to:last.to,kind:'book' as const}:null;
  const suggested=suggestedMark(position,evaluation);
  return [...(played?[played]:[]),...(suggested?[suggested]:[])];
 }

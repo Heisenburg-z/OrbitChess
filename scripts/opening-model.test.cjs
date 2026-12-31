@@ -52,3 +52,59 @@ test('White and Black drills advance only on the memorized move and autoplay one
 test('hosted opening lab has exact static SPA rewrite',()=>{
  assert.deepEqual(require('../vercel.json').rewrites.filter(r=>r.source==='/openings'),[{source:'/openings',destination:'/index.html'}]);
 });
+
+// Bundle the shared TypeScript helper (its runtime imports are intentionally
+// extensionless for the hosted browser build).
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{buildSync}=require('esbuild'),{Chess}=require('chess.js');
+const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'orbit-book-test-')),bundle=path.join(temporary,'book.cjs');
+try{buildSync({entryPoints:[path.resolve(__dirname,'../apps/orbitchess-frontend/public/openingBookModel.ts')],bundle:true,format:'cjs',platform:'node',outfile:bundle});}catch(error){fs.rmSync(temporary,{recursive:true,force:true});throw error;}
+const {decodeOpeningBook,bookPositionKey,traceOpeningBook,standardOpeningStart,markStudyBookNodes}=require(bundle);fs.rmSync(temporary,{recursive:true,force:true});
+const book=decodeOpeningBook(data.book);
+const start=new Chess().fen();
+test('book index contains exactly the legal witnessed continuation edges in all 3,865 lines',()=>{
+ assert.ok(book);const expected=new Map();
+ for(const line of lines){const board=new Chess();for(const [i,san] of line.moves.entries()){
+  const key=bookPositionKey(board.fen(),i+1),move=board.move(san);assert.ok(book.get(key)?.has(move.san),line.name+' '+san);
+  const set=expected.get(key)||new Set();set.add(move.san);expected.set(key,set);
+ }}
+ assert.equal(book.size,expected.size);for(const [key,moves] of expected)assert.deepEqual(book.get(key),moves);
+});
+test('legal book moves and named opening are available independently of any engine evaluation',()=>{
+ const moves=['e4','e5','Nf3','Nc6','Bc4'],trace=traceOpeningBook(moves,index,book);
+ assert.deepEqual([...trace.bookPlies],[1,2,3,4,5]);assert.equal(trace.openingAt(5).name,'Italian Game');assert.equal(trace.openingAt(0),undefined);
+ const board=replayOpening(moves),outside=board.moves().find(san=>!book.get(bookPositionKey(board.fen(),6))?.has(san));assert.ok(outside);
+ const off=traceOpeningBook([...moves,outside],index,book);assert.ok(!off.bookPlies.has(6));assert.equal(off.openingAt(6).name,'Italian Game');
+});
+test('transposition may identify a named position without making the entering move book; next witnessed edge qualifies',()=>{
+ const original=['Nf3','d5','d4','Nf6','c4'],alternate=['d4','Nf6','Nf3','d5','c4'],board=new Chess(),entries=[];
+ for(const [i,san] of original.entries()){entries.push([bookPositionKey(board.fen(),i+1),[san]]);board.move(san);}
+ const named={id:'synthetic-transposition',eco:'D00',name:'Synthetic transposition',moves:original.slice(0,4),fen:positionKey(replayOpening(original.slice(0,4)).fen())};
+ const trace=traceOpeningBook(alternate,openingIndex([named]),decodeOpeningBook(entries));
+ assert.equal(trace.openingAt(4).id,named.id);assert.ok(!trace.bookPlies.has(4));assert.ok(trace.bookPlies.has(5));assert.equal(trace.openingAt(3),undefined);
+});
+test('repeating the initial position does not turn a later identical move into an opening book move',()=>{
+ const sample=decodeOpeningBook([[bookPositionKey(start,1),['e4']]]);
+ assert.ok(traceOpeningBook(['e4'],new Map(),sample).bookPlies.has(1));
+ assert.equal(traceOpeningBook(['Nf3','Nf6','Ng1','Ng8','e4'],new Map(),sample).bookPlies.size,0);
+});
+test('custom FEN studies and invalid/nonstandard initial positions never earn opening book labels',()=>{
+ const custom=replayOpening(['e4']).fen();
+ assert.equal(standardOpeningStart(start),true);assert.equal(standardOpeningStart(custom),false);assert.equal(standardOpeningStart('invalid'),false);
+ const trace=traceOpeningBook(['e5','Nf3'],index,book,custom);assert.equal(trace.eligible,false);assert.equal(trace.bookPlies.size,0);assert.equal(trace.openingAt(5),undefined);
+ const malformed=traceOpeningBook(['e4','illegal','e5'],index,book);assert.deepEqual([...malformed.bookPlies],[1]);assert.equal(malformed.bookPlies.has(3),false);
+});
+test('book annotations in a parent-first Study Room tree include legal alternative branches and never custom FENs',()=>{
+ const nodes=[{parent:-1,san:''},{parent:0,san:'e4'},{parent:1,san:'e5'},{parent:1,san:'c5'},{parent:2,san:'Nf3'},{parent:0,san:'d4'},{parent:4,san:'illegal'}];
+ assert.deepEqual([...markStudyBookNodes(nodes,start,book)],[1,2,3,4,5]);assert.equal(markStudyBookNodes(nodes,replayOpening(['e4']).fen(),book).size,0);
+});
+test('missing or invalid book asset retains named opening recognition without claiming book status',()=>{
+ assert.equal(decodeOpeningBook(undefined),null);assert.equal(decodeOpeningBook([[bookPositionKey(start,1),['e4']],[bookPositionKey(start,1),['d4']]]),null);
+ const trace=traceOpeningBook(['e4','e5','Nf3','Nc6','Bc4'],index,null);assert.equal(trace.bookPlies.size,0);assert.equal(trace.openingAt(5).name,'Italian Game');
+});
+test('unfinished human public games disable opening-data loading and render no book summary',()=>{
+ const game=fs.readFileSync(path.join(__dirname,'../apps/orbitchess-frontend/public/PublicGame.tsx'),'utf8');
+ assert.match(game,/useOpeningBook\(game\?\.result\?game\.moves:EMPTY_BOOK_MOVES,undefined,!!game\?\.result\)/);
+ assert.match(game,/game\.result&&<OpeningBookSummary/);
+ assert.match(game,/displayedBook=!!game\?\.result&&/);
+ const client=fs.readFileSync(path.join(__dirname,'../apps/orbitchess-frontend/public/openingDataClient.ts'),'utf8');assert.match(client,/if\(!enabled\)\{setData\(null\);return;\}loadOpenings/);
+});

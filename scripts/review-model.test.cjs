@@ -86,3 +86,11 @@ test('review arrows are grade-colored, position-legal and never supplied to unfi
  assert.equal(suggestedMark(promote,cp(0,'a7a8','a8')),null);
  assert.deepEqual(suggestedMark(promote,cp(0,'a7a8n','a8=N')),{from:'a7',to:'a8',kind:'suggested'});
 });
+
+test('book played-arrow is retrospective, independent of engine grade, and yields to vivid grade arrows',()=>{
+ const {reviewMarks}=require('../apps/orbitchess-frontend/public/reviewPresentation.ts'),board=new Chess();board.move('e4');const last={from:'e2',to:'e4'},evaluation={kind:'cp',score:0,depth:16,bestUci:'e7e5'};
+ assert.deepEqual(reviewMarks(false,false,last,undefined,board,evaluation,true),[]);
+ assert.deepEqual(reviewMarks(true,false,last,undefined,board,evaluation,true),[{...last,kind:'book'},{from:'e7',to:'e5',kind:'suggested'}]);
+ assert.deepEqual(reviewMarks(true,false,last,'Blunder',board,evaluation,true),[{...last,kind:'played',grade:'Blunder'},{from:'e7',to:'e5',kind:'suggested'}]);
+ assert.deepEqual(reviewMarks(true,true,last,undefined,board,undefined,true),[{...last,kind:'book'}]);
+});

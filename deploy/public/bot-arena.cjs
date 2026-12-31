@@ -69,7 +69,10 @@ function openBotArena(db,{now=Date.now,whiteFirst=()=>randomInt(2)===0,maxBots=2
  const consentSQL="EXISTS(SELECT 1 FROM arena_spectator_consents c WHERE c.game_id=g.id AND c.bot_id=g.white) AND EXISTS(SELECT 1 FROM arena_spectator_consents c WHERE c.game_id=g.id AND c.bot_id=g.black)";
  const ownSQL="(w.owner=? OR b.owner=?)";
  function watch(owner,action,body){
-  const allowed=owner?'(('+consentSQL+') OR '+ownSQL+')':'('+consentSQL+')';
+  const mineOnly=action==='list'&&body.scope==='mine';
+  if(mineOnly&&!owner)throw new LobbyError('Sign in to view your matches.',401);
+  if(action==='list'&&body.scope!==undefined&&!['mine','all'].includes(body.scope))throw new LobbyError('Invalid spectator filter.');
+  const allowed=mineOnly?ownSQL:owner?'(('+consentSQL+') OR '+ownSQL+')':'('+consentSQL+')';
   const params=owner?[owner,owner]:[];
   const time=now();
   if(action==='list'){
