@@ -29,9 +29,16 @@ variation levels, 1,499 move nodes per study, 600 plies per line, 4,000
 characters per position note, 24 studies and a 1.5 million-character library.
 Each study must also remain small enough to export and re-import as a PGN.
 Imports are all-or-nothing. The dedicated same-origin parser worker has an
-8-second timeout and a cancellation button. A browser-storage error leaves
-changes available for export during the current visit; no account is needed,
-and no cloud sync is provided.
+8-second timeout and a cancellation button. Study changes and completed-game
+copies use the same origin-wide Web Lock for read/check/write transactions.
+Other open tabs refresh unrelated studies; editing or deleting a study based
+on an older version never silently replaces a newer one. If a selected study
+changes in another tab, or a save fails, the current tab keeps its displayed
+version as a local draft. Export the draft, save a new copy, or explicitly load
+the latest saved library. Keep the tab open until saves finish. Browsers without
+Web Locks cannot safely persist concurrent changes; they can still create and
+export drafts. A read error or full quota never replaces the stored library.
+No account is needed and no cloud sync is provided.
 
 ## Open-source dependency
 
@@ -48,4 +55,5 @@ only: no new APIs, hosted process, accounts, keys or backend rebuild.
 Run `node --test scripts/study-model.test.cjs` and normal OrbitChess CI. The tests
 cover multiple games, nested variants, FEN/promotion, legal-move checking,
 input limits, corruption-safe local storage, branch editing, export/import,
-and finished-game-only integration.
+finished-game-only integration, concurrent study mutations, stale deletes,
+corrupt storage, quota and read failures.

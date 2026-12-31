@@ -4,3 +4,5 @@
 @media(max-width:360px){.study-emblem{display:none}.study-toolbar .study-actions .orbit-cta{font-size:.72rem;padding:.45rem .35rem}.study-nav .orbit-cta{min-width:32px}}
 
 .study-mobile-jump{display:none}#study-board-panel,#study-notebook-panel{scroll-margin-top:.7rem}@media(max-width:760px){.study-mobile-jump{display:inline-flex;justify-content:center;align-items:center;min-height:44px}}
+
+.study-recovery{display:grid;gap:.5rem}.study-recovery p{margin:0;color:inherit;line-height:1.5}.study-recovery strong{color:#ffe0bd}.study-recovery .orbit-cta{background:#2e382a;border-color:#a78b60}
