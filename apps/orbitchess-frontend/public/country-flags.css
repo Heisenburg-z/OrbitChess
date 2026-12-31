@@ -1,0 +1,13 @@
+.country-flag{display:inline-flex;align-items:center;gap:.22rem;vertical-align:middle;flex:none;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:1.1em;margin-inline-end:.4rem}
+.country-flag small{display:inline!important;font:600 .66rem/1.2 system-ui,sans-serif;letter-spacing:.035em;color:inherit;opacity:.8}
+.country-choice{display:flex;align-items:center;flex-wrap:wrap;gap:.65rem;margin-top:.5rem}
+.country-choice select{min-width:0;max-width:100%;flex:1 1 14rem;padding:.65rem;background:#19221f;color:#f1f5f2;border:1px solid #607c6f;border-radius:.4rem}
+.country-form label{display:block;font-weight:600}
+.country-flag+span{min-width:0}
+
+.country-player-badge{display:flex;align-items:center;gap:.2rem}
+
+.country-flag img{display:block;object-fit:cover;flex:none;width:24px;height:18px;border-radius:2px;box-shadow:0 0 0 1px #ffffff30}
+.player-section-content:has(.country-form){grid-template-columns:minmax(0,1fr)}
+.country-form,.country-choice{min-width:0}
+.country-choice select{width:100%;flex:1 1 12rem}

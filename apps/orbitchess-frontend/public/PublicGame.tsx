@@ -1,6 +1,8 @@
+import {CountryFlag} from './CountryFlag';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {Chess,type Square as ChessSquare} from 'chess.js';
 import Link from '../link';
+import {AppearancePiece,PersonalAvatar,appearanceBoardProps,useAppearance} from './Appearance';
 import {PlayerName,playerPath} from './PlayerLinks';
 import {useRouter} from '../navigation';
 import {command as chessCommand,newSession,readToken,saveToken,readAccountToken,saveAccountToken,accountGame,accountCapability,request,PublicError,publicApi,checkPublicHealth,formatName,type TimeFormat,type State,type Game,type Color} from './publicClient';
@@ -18,13 +20,13 @@ import {VideoPeer} from './VideoPeer';
 import type {VideoSession} from './VideoChess';
 import {preparePractice} from './practicePosition';
 import type {SavedGameDetail} from './publicClient';
-type PublicSavedGame=Pick<SavedGameDetail,'id'|'format'|'reason'|'winner'|'moves'|'fen'|'white'|'black'|'plies'> & {friendly?:boolean;status?:SavedGameDetail['status'];color?:Color};
+type PublicSavedGame=Pick<SavedGameDetail,'id'|'format'|'reason'|'winner'|'moves'|'fen'|'white'|'black'|'plies'|'whiteCountry'|'blackCountry'|'whiteElo'|'blackElo'> & {friendly?:boolean;status?:SavedGameDetail['status'];color?:Color};
 
 const EMPTY_BOOK_MOVES:readonly string[]=[];
 const files='abcdefgh',ranks='87654321';
 const pieceNames:Record<string,string>={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'};
 const colorName=(c:Color)=>c==='w'?'White':'Black';
-function Piece({color,type}:{color:Color;type:string}){return <img className="public-piece" draggable={false} alt="" src={'/pieces/'+color+type.toUpperCase()+'.svg'}/>;}
+function Piece({color,type}:{color:Color;type:string}){return <AppearancePiece className="public-piece" color={color} type={type}/>;}
 export function formatClock(ms:number){const t=Math.max(0,ms);if(t<10000){const tenths=Math.ceil(t/100);return '0:'+String(Math.floor(tenths/10)).padStart(2,'0')+'.'+(tenths%10);}const seconds=Math.ceil(t/1000);return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');}
 function resultText(game:Game,spectator=false){
   if(!game.result)return '';
@@ -38,6 +40,7 @@ function resultText(game:Game,spectator=false){
 }
 
 export function PublicGame({requestedFormat='rapid',mode='guest',archiveId,publicArchive=false,attachChallenge=false,videoSession}:{requestedFormat?:TimeFormat;mode?:'guest'|'ranked';archiveId?:string;publicArchive?:boolean;attachChallenge?:boolean;videoSession?:VideoSession}){
+  const {preferences}=useAppearance();
   const router=useRouter();
   const ranked=mode==='ranked',video=!!videoSession,backPath=video?'/video':publicArchive?'/players':attachChallenge?'/dashboard':ranked?'/account':'/';
   const videoReady=useRef(''),videoStopped=useRef(false),[mediaReady,setMediaReady]=useState(false),[mediaStopped,setMediaStopped]=useState(false);
@@ -78,7 +81,7 @@ export function PublicGame({requestedFormat='rapid',mode='guest',archiveId,publi
         const key=readAccountToken();if(!publicArchive&&!key)throw new PublicError('Sign in to review saved games.',401);
         const saved=publicArchive?await request<PublicSavedGame>('players/game',{id:archiveId},key||undefined):await accountGame(key,archiveId);
         const chess=replay(saved.moves,saved.moves.length),played=chess.history({verbose:true}),last=played[played.length-1];
-        if(mounted.current&&generation===epoch.current){apply({state:'game',game:{id:saved.id,color:publicArchive?'w':saved.color??'w',fen:chess.fen(),turn:chess.turn(),revision:0,moves:saved.moves,lastMove:last?{from:last.from,to:last.to}:null,result:{reason:saved.reason,winner:saved.winner},format:saved.format,clock:null,ranked:true,friendly:saved.friendly===true,whiteName:saved.white,blackName:saved.black,saved:true}});setPhase('ready');}
+        if(mounted.current&&generation===epoch.current){apply({state:'game',game:{id:saved.id,color:publicArchive?'w':saved.color??'w',fen:chess.fen(),turn:chess.turn(),revision:0,moves:saved.moves,lastMove:last?{from:last.from,to:last.to}:null,result:{reason:saved.reason,winner:saved.winner},format:saved.format,clock:null,ranked:true,friendly:saved.friendly===true,whiteName:saved.white,blackName:saved.black,whiteCountry:saved.whiteCountry,blackCountry:saved.blackCountry,whiteElo:saved.whiteElo,blackElo:saved.blackElo,saved:true}});setPhase('ready');}
         return;
       }
       if(!await checkPublicHealth(requestedFormat))throw new PublicError('The timed chess server is offline or updating. Please retry shortly.',503);
@@ -307,8 +310,8 @@ export function PublicGame({requestedFormat='rapid',mode='guest',archiveId,publi
         <section className="public-board-zone">
           {videoSession&&game.video&&!game.video.closed&&!game.result&&!mediaStopped&&<VideoPeer key={game.id} gameId={game.id} color={game.color} meta={game.video} stream={videoSession.stream} onSignal={signal} onReady={connected} onLeave={leaveVideo} onSafety={(action,reason)=>leaveVideo(undefined,{action,reason})}/>}
           {video&&mediaStopped&&!game.result&&<p role="status" className="public-message">Your camera and microphone are off. Return to the preview to start another match.</p>}
-          <div className="public-player"><span className="public-avatar">♟</span><div><strong>{game.ranked?<PlayerName handle={game.color==='w'?game.blackName:game.whiteName} fallback="Opponent" newTab={!game.result}/>: 'Opponent'}</strong><small>{colorName(opponent)}</small></div>{clockLabel(opponent)??<span className={'public-turn '+(game.turn!==game.color&&!game.result?'active':'')}>{game.turn!==game.color&&!game.result?'To move':game.result?'Finished':game.ranked?'Player':'Guest'}</span>}</div>
-          <div className={'public-board-wrap '+(review?'with-evaluation':'')}>{review&&<EvaluationBar evaluation={exploring?variationEval:reviewData.evaluations[reviewPly!]} flipped={game.color==='b'}/>}<div className="public-board-surface" onContextMenu={e=>e.preventDefault()} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={()=>{pointerStart.current=null;setPreviewMark(null);}}><div className="public-board" aria-label="Chessboard">
+          <div className="public-player"><CountryFlag country={opponent==='w'?game.whiteCountry:game.blackCountry}/><span className="public-avatar">♟</span><div><strong>{game.ranked?<PlayerName handle={game.color==='w'?game.blackName:game.whiteName} fallback="Opponent" newTab={!game.result}/>: 'Opponent'}{(opponent==='w'?game.whiteElo:game.blackElo)!=null&&' · '+(opponent==='w'?game.whiteElo:game.blackElo)}</strong><small>{colorName(opponent)}</small></div>{clockLabel(opponent)??<span className={'public-turn '+(game.turn!==game.color&&!game.result?'active':'')}>{game.turn!==game.color&&!game.result?'To move':game.result?'Finished':game.ranked?'Player':'Guest'}</span>}</div>
+          <div className={'public-board-wrap '+(review?'with-evaluation':'')}>{review&&<EvaluationBar evaluation={exploring?variationEval:reviewData.evaluations[reviewPly!]} flipped={game.color==='b'}/>}<div className="public-board-surface" onContextMenu={e=>e.preventDefault()} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={()=>{pointerStart.current=null;setPreviewMark(null);}}><div className="public-board" {...appearanceBoardProps(preferences.board)} aria-label="Chessboard">
             {(game.color==='w'?ranks:ranks.split('').reverse().join('')).split('').flatMap((rank,row)=>(game.color==='w'?files:files.split('').reverse().join('')).split('').map((file,col)=>{
               const square=(file+rank) as ChessSquare;const piece=position.get(square);const target=(canMove||canExplore)&&legal.some(m=>m.to===square);const last=lastMove?.from===square||lastMove?.to===square;
               return <button key={square} data-square={square} type="button" aria-label={square+(piece?' '+colorName(piece.color)+' '+pieceNames[piece.type]:' empty')+(displayedGrade&&lastMove?.to===square?' · '+displayedGrade:'')+(displayedBook&&lastMove?.to===square?' · Book move':'')} aria-pressed={selected===square} className={'public-square '+((row+col)%2===0?'light':'dark')+(selected===square?' selected':'')+(last?' last':'')+(target?' legal':'')+(!review&&(displayedPremove?.from===square||displayedPremove?.to===square)?' premove':'')} onClick={()=>click(square)}
@@ -318,7 +321,7 @@ export function PublicGame({requestedFormat='rapid',mode='guest',archiveId,publi
               </button>;
             }))}
           </div><BoardArrows marks={drawnMarks} color={game.color}/></div></div>
-          <div className="public-player"><span className="public-avatar">♙</span><div><strong>{game.ranked?<PlayerName handle={game.color==='w'?game.whiteName:game.blackName} fallback="You" newTab={!game.result}/>: 'You'}</strong><small>{colorName(game.color)} · {active&&game.turn===game.color?'Your move':game.ranked?'Player':'Guest'}</small></div>{clockLabel(game.color)??<span className={'public-turn '+(game.turn===game.color&&!game.result?'active':'')}>{game.turn===game.color&&!game.result?'Your move':game.result?'Finished':game.ranked?'Player':'Guest'}</span>}</div>
+          <div className="public-player"><CountryFlag country={game.color==='w'?game.whiteCountry:game.blackCountry}/><PersonalAvatar kind="game" handle={game.ranked?(game.color==='w'?game.whiteName:game.blackName):undefined} allowUnidentified={!game.ranked&&!publicArchive} fallback="♙"/><div><strong>{game.ranked?<PlayerName handle={game.color==='w'?game.whiteName:game.blackName} fallback="You" newTab={!game.result}/>: 'You'}{(game.color==='w'?game.whiteElo:game.blackElo)!=null&&' · '+(game.color==='w'?game.whiteElo:game.blackElo)}</strong><small>{colorName(game.color)} · {active&&game.turn===game.color?'Your move':game.ranked?'Player':'Guest'}</small></div>{clockLabel(game.color)??<span className={'public-turn '+(game.turn===game.color&&!game.result?'active':'')}>{game.turn===game.color&&!game.result?'Your move':game.result?'Finished':game.ranked?'Player':'Guest'}</span>}</div>
           {!game.result&&<div className="public-actions">
             {displayedPremove&&<button className="orbit-cta premove-cancel" onClick={()=>void act('premove',{action:'cancel',gameId:game.id})} disabled={busy}>{pendingPremove?'Queuing…':'Cancel '+displayedPremove.from+'–'+displayedPremove.to}</button>}
             <button className="orbit-cta public-resign" onClick={quit} disabled={!video&&busy}>{video?'Leave video game':'⚑ Resign'}</button>

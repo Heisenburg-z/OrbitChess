@@ -46,6 +46,7 @@ async function main(){
   fs.copyFileSync(path.join(src,'public/orbitchess-icon.svg'),path.join(out,'orbitchess-icon.svg'));
   const pieces=path.join(out,'pieces');fs.mkdirSync(pieces);
   for(const color of ['w','b'])for(const piece of ['P','N','B','R','Q','K']){const name=color+piece+'.svg';fs.copyFileSync(path.join(src,'components/Chessboard/assets/pieces',name),path.join(pieces,name));}
+  require('./copy-board-appearance.cjs')(out);
   fs.copyFileSync(path.join(root,'LICENSE'),path.join(out,'LICENSE.txt'));
   fs.writeFileSync(path.join(out,'index.html'),'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="description" content="OrbitChess, the open-source DevOrbit Build chess community."><title>OrbitChess | Make your next move</title><link rel="icon" href="/orbitchess-icon.svg"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/app.css"></head><body><div id="root"></div><script defer src="/app.js"></script></body></html>');
   fs.writeFileSync(path.join(out,'opening-data.json'),JSON.stringify(require('./build-opening-data.cjs').buildOpeningData()));
@@ -54,6 +55,7 @@ async function main(){
   const licenses=path.join(out,'licenses');fs.mkdirSync(licenses,{recursive:true});
   fs.copyFileSync(path.join(root,'node_modules/@mliebelt/pgn-parser/LICENSE'),path.join(licenses,'pgn-parser.txt'));
   fs.copyFileSync(path.join(root,'node_modules/@mliebelt/pgn-types/LICENSE'),path.join(licenses,'pgn-types.txt'));
+  require('./copy-country-flags.cjs')(out);
   require('./copy-postgame-engine.cjs')(out);
   console.log('OrbitChess static frontend ready: dist/orbitchess-frontend');
 }

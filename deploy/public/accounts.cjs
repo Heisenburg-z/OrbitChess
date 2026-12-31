@@ -30,6 +30,7 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
  `);
  // Add verification fields without dropping existing accounts, ratings or games.
  const columns=table=>db.prepare('PRAGMA table_info('+table+')').all().map(c=>c.name);
+ if(!columns('accounts').includes('country'))db.exec('ALTER TABLE accounts ADD COLUMN country TEXT');
  if(!columns('accounts').includes('email'))db.exec('ALTER TABLE accounts ADD COLUMN email TEXT');
  if(!columns('accounts').includes('verified_at'))db.exec('ALTER TABLE accounts ADD COLUMN verified_at INTEGER');
  if(!columns('games').includes('friendly'))db.exec("ALTER TABLE games ADD COLUMN friendly INTEGER NOT NULL DEFAULT 0");
@@ -164,7 +165,7 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
    });
  }
  function logout(token){if(tokenPattern.test(token))db.prepare('DELETE FROM tokens WHERE token_hash=?').run(digest(token));}
- function getUser(id){return db.prepare('SELECT id,handle,created,verified_at FROM accounts WHERE id=?').get(id);}
+ function getUser(id){return db.prepare('SELECT id,handle,created,verified_at,country FROM accounts WHERE id=?').get(id);}
  // The new registration UI explicitly discloses its checked-by-default option.
  // Omitted values from legacy clients remain private; no account is exposed
  // before email verification and existing accounts are never backfilled.
@@ -180,7 +181,18 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
    const account=getUser(id);if(!account||account.verified_at===null)throw new LobbyError('Verify your email to access this account.',401);
    const rows=db.prepare('SELECT category,elo,played,wins,losses,draws FROM ratings WHERE account_id=?').all(id);
    const ratings=groups.map(g=>rows.find(r=>r.category===g)).filter(Boolean);
-   return {handle:account.handle,joinedAt:account.created,emailVerified:true,googleLinked:authSecurity.googleLinked(id),ratings,blockedPlayers:safety.blocks(id),chatSuspended:safety.suspended(id)};
+   return {country:account.country??null,handle:account.handle,joinedAt:account.created,emailVerified:true,googleLinked:authSecurity.googleLinked(id),ratings,blockedPlayers:safety.blocks(id),chatSuspended:safety.suspended(id)};
+ }
+ function setCountry(id,body){
+   const country=body.country;
+   if(country!==null&&(typeof country!=='string'||!Object.hasOwn(require('./countries.json'),country)))throw new LobbyError('Choose a valid country or clear it.');
+   db.prepare('UPDATE accounts SET country=? WHERE id=? AND verified_at IS NOT NULL').run(country,id);
+   return {country};
+ }
+ function identity(id,viewer,format){
+   const user=getUser(id),rating=db.prepare('SELECT elo FROM ratings WHERE account_id=? AND category=?').get(id,groupOf(format));
+   const visible=viewer===id||((!viewer||!safety.incompatible(viewer,id))&&social.privacy(id).profile);
+   return {country:visible?user?.country??null:null,elo:visible?rating?.elo??null:null};
  }
  function begin(game){
    const {id,whiteId,blackId,format,fen,friendly=false}=game;
@@ -218,11 +230,12 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
  function game(id,gameId){if(typeof gameId!=='string'||!/^[A-Za-z0-9_-]{24}$/.test(gameId))throw new LobbyError('Game not found.',404);
    const row=db.prepare(select+" WHERE g.id=? AND (white_id=? OR black_id=?) AND g.status<>'active'").get(gameId,id,id);
    if(!row)throw new LobbyError('Game not found.',404);
-   return {...viewRow(row,id),moves:JSON.parse(row.moves),fen:row.fen,white:row.white_handle,black:row.black_handle};
+   const white=identity(row.white_id,id,row.format),black=identity(row.black_id,id,row.format);
+   return {...viewRow(row,id),moves:JSON.parse(row.moves),fen:row.fen,white:row.white_handle,black:row.black_handle,whiteCountry:white.country,blackCountry:black.country,whiteElo:white.elo,blackElo:black.elo};
  }
  const social=require('./social.cjs').openSocial(db,{now,safety,profile,history,game});
  let botArena=null;
  if(botArenaEnabled){try{botArena=require('./bot-arena.cjs').openBotArena(db,{now});}catch{console.error('Bot Arena unavailable; human account services remain active.');}}
- return {botArena,social,register,login,authenticate,authenticatePending,resend,verify,logout,getUser,profile,begin,checkpoint,finish,history,game,safety,authSecurity,mailConfigured:!!sendVerificationMail,close:()=>db.close()};
+ return {botArena,social,setCountry,identity,register,login,authenticate,authenticatePending,resend,verify,logout,getUser,profile,begin,checkpoint,finish,history,game,safety,authSecurity,mailConfigured:!!sendVerificationMail,close:()=>db.close()};
 }
 module.exports={openAccounts,elo,groupOf};

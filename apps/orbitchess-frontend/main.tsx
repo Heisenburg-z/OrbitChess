@@ -18,6 +18,7 @@ import { BotArenaPage } from './public/BotArenaPage';
 import { BotGame } from './public/BotGame';
 import { readPractice } from './public/practicePosition';
 import { AccountPage } from './public/AccountPage';
+import { AppearanceProvider } from './public/Appearance';
 import { PublicGame } from './public/PublicGame';
 import { HomeLobby } from './public/HomeLobby';
 import { PuzzlesPage } from './public/PuzzlesPage';
@@ -140,4 +141,4 @@ function App() {
     <Footer />
   </div>;
 }
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(<AppearanceProvider><App /></AppearanceProvider>);
