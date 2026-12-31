@@ -10,7 +10,7 @@ export type Clock={w:number;b:number;incrementMs:number;running:boolean};
 export type Premove={from:Square;to:Square;promotion?:'q'|'r'|'b'|'n'};
 export type ChatMessage={id:string;by:Color;text:string};
 export type MatchChat={version:number;messages:ChatMessage[];muted:boolean;blocked:boolean;reported:boolean;canSend:boolean;suspended?:boolean;unavailable?:boolean};
-export type Game={video?:import("./VideoChess").VideoMeta;id:string;color:Color;fen:string;turn:Color;revision:number;moves:string[];lastMove:{from:Square;to:Square}|null;result:Result|null;format?:TimeFormat|'untimed';ready?:boolean;clock?:Clock|null;drawOffer?:{by:Color;revision:number}|null;premove?:Premove|null;ranked?:boolean;friendly?:boolean;whiteName?:string;blackName?:string;saved?:boolean;chat?:MatchChat};
+export type Game={video?:import("./VideoChess").VideoMeta;id:string;color:Color;fen:string;turn:Color;revision:number;moves:string[];lastMove:{from:Square;to:Square}|null;result:Result|null;format?:TimeFormat|'untimed';ready?:boolean;clock?:Clock|null;drawOffer?:{by:Color;revision:number}|null;premove?:Premove|null;ranked?:boolean;friendly?:boolean;whiteName?:string;blackName?:string;whiteCountry?:string|null;blackCountry?:string|null;whiteElo?:number|null;blackElo?:number|null;saved?:boolean;chat?:MatchChat};
 export type State={state:'idle'}|{state:'waiting';format?:TimeFormat|'untimed'}|{state:'game';game:Game};
 const prod='https://chess.devorbit.co.za';
 const origin=typeof location==='undefined'?'':location.origin;
@@ -43,9 +43,9 @@ export const command=(action:'status'|'join'|'cancel'|'resign'|'move'|'ready'|'d
 
 export {readAccountToken,saveAccountToken} from './accountAppearanceSession';
 export type Rating={category:'bullet'|'blitz'|'rapid'|'classical';elo:number;played:number;wins:number;losses:number;draws:number};
-export type PlayerProfile={handle:string;joinedAt:number;emailVerified:boolean;ratings:Rating[];blockedPlayers?:string[];chatSuspended?:boolean;googleLinked?:boolean};
+export type PlayerProfile={country?:string|null;handle:string;joinedAt:number;emailVerified:boolean;ratings:Rating[];blockedPlayers?:string[];chatSuspended?:boolean;googleLinked?:boolean};
 export type SavedGame={friendly?:boolean;id:string;format:TimeFormat;status:'rated'|'unrated'|'aborted';startedAt:number;endedAt:number;opponent:string;color:Color;winner:Color|null;reason:Result['reason'];plies:number;ratingBefore:number|null;ratingAfter:number|null;ratingChange:number|null};
-export type SavedGameDetail=SavedGame&{moves:string[];fen:string;white:string;black:string};
+export type SavedGameDetail=SavedGame&{moves:string[];fen:string;white:string;black:string;whiteCountry?:string|null;blackCountry?:string|null;whiteElo?:number|null;blackElo?:number|null};
 export type PendingVerification={verificationRequired:true;pendingToken:string;email:string|null;delivery:'sent'|'failed'|'not-sent'};
 export type VerifiedAccount={token:string;profile:PlayerProfile};
 export type LoginResult=PendingVerification|VerifiedAccount;

@@ -1,3 +1,4 @@
+import {CountryFlag,CountrySetting} from './CountryFlag';
 import React,{useEffect,useRef,useState} from 'react';
 import Link from '../link';
 import {SavedMatchRow} from './PlayerLinks';
@@ -78,7 +79,7 @@ export function AccountPage(){
      <button className="account-switch" onClick={()=>{setRegistering(v=>!v);setPublicProfile(true);setHandle('');setError('');setPassword('');setEmail('');}} disabled={busy}>{registering?'Already have an account? Sign in':'New player? Create an account'}</button>
      <Link className="orbit-cta" href="/">Continue as guest</Link>
    </section>:<>
-    <section className="account-intro player-hub-identity"><div><p className="orbit-eyebrow">PLAYER ACCOUNT · EMAIL VERIFIED</p><PlayerHandle handle={profile.handle}/><p>Choose a ranked game, review your matches, and manage your account.</p></div><PersonalAvatar handle={profile.handle}/></section>
+    <section className="account-intro player-hub-identity"><div><p className="orbit-eyebrow">PLAYER ACCOUNT · EMAIL VERIFIED</p><div className="country-player-badge"><CountryFlag country={profile.country}/><PlayerHandle handle={profile.handle}/></div><p>Choose a ranked game, review your matches, and manage your account.</p></div><PersonalAvatar handle={profile.handle}/></section>
     <HubTabs prefix="account" label="Account sections" tabs={accountTabs} active={active} onSelect={select}/>
     <HubPanel prefix="account" id="play" active={active}>
     <div className="rating-grid">{profile.ratings.map(r=><article key={r.category}><span>{categoryNames[r.category]}</span><strong>{r.elo}</strong><small>{r.played} rated · {r.wins} W / {r.draws} D / {r.losses} L</small></article>)}</div>
@@ -87,7 +88,8 @@ export function AccountPage(){
      <Link className="orbit-cta orbit-cta--primary" href={'/play?mode=ranked&format='+format}>Play ranked</Link></section>
     <section className="account-panel"><span className="orbit-eyebrow">PLANNED</span><h2>Social chess</h2><p>Camera, microphone and chat with other signed-in players. Public access will follow a controlled media and safety pilot.</p><button className="orbit-cta" disabled>Coming later</button></section></div>
     </HubPanel>
-    <HubPanel prefix="account" id="settings" active={active}>
+    <HubPanel prefix="account" id="settings" active={active}><CountrySetting country={profile.country} token={token.current} onSaved={country=>setProfile(old=>old?{...old,country}:old)}/>
+
     <section className="account-panel player-overview-actions"><div><h2>Board and avatar appearance</h2><p>Personalize your board, pieces and local avatar.</p></div><Link className="orbit-cta" href="/dashboard?tab=appearance">Appearance settings</Link></section>
     <section className="account-panel player-overview-actions"><div><h2>Profile privacy</h2><p>Control your public profile, game history and online status.</p></div><Link className="orbit-cta" href="/dashboard?tab=privacy">Privacy settings</Link></section>
     {profile.blockedPlayers!==undefined&&<section className="account-panel account-blocks"><h2>Blocked players</h2><p>Blocked players cannot message you or be matched with you.</p>{profile.chatSuspended&&<p className="account-hint">Your chat access is suspended. Chess remains available.</p>}{profile.blockedPlayers.length?<ul>{profile.blockedPlayers.map(name=><li key={name}><strong>{name}</strong><button className="orbit-cta" disabled={busy} onClick={()=>{setBusy(true);setError('');void accountUnblock(token.current,name).then(result=>setProfile(old=>old?{...old,blockedPlayers:result.blockedPlayers}:old)).catch(report).finally(()=>setBusy(false));}}>Unblock</button></li>)}</ul>:<p className="account-empty">No blocked players.</p>}</section>}
