@@ -33,3 +33,29 @@ export function keyboardBoardClick(event:{detail:number;pointerType?:string;clie
  const duplicate=!!last&&now-last.at<700&&Math.abs(event.clientX-last.x)<6&&Math.abs(event.clientY-last.y)<6;
  return event.detail===0&&!event.pointerType&&!duplicate;
 }
+
+/** A premove can target a currently occupied friendly square if the intended
+ * piece could recapture there after the opponent's next move. Do not require
+ * present-turn legality (the occupant has not been captured yet); the server
+ * alone decides whether the resulting position permits the queued move.
+ * Non-matching friendly squares remain available to change selection. */
+export function isRecaptureTarget(board:Chess,from:Square,to:Square){
+ const mover=board.get(from),target=board.get(to);
+ if(!mover||!target||mover.color!==target.color||from===to||target.type==='k')return false;
+ const dx=to.charCodeAt(0)-from.charCodeAt(0),dy=Number(to[1])-Number(from[1]),x=Math.abs(dx),y=Math.abs(dy);
+ if(mover.type==='p')return x===1&&dy===(mover.color==='w'?1:-1);
+ if(mover.type==='n')return x*y===2;
+ if(mover.type==='k')return Math.max(x,y)===1;
+ const diagonal=x===y&&x>0,straight=(x===0)!==(y===0);
+ if(!(mover.type==='b'?diagonal:mover.type==='r'?straight:diagonal||straight))return false;
+ // An enemy piece on the line may itself be the capturer, vacating its
+ // square. A friendly blocker, or two blockers, cannot both clear on that
+ // one opponent move. This is only an input-intent heuristic.
+ let opponentBlockers=0;
+ for(let i=1;i<Math.max(x,y);i++){
+  const square=(String.fromCharCode(from.charCodeAt(0)+Math.sign(dx)*i)+String(Number(from[1])+Math.sign(dy)*i)) as Square;
+  const piece=board.get(square);
+  if(piece&&(piece.color===mover.color||++opponentBlockers>1))return false;
+ }
+ return true;
+}
