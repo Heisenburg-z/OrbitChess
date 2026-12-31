@@ -21,7 +21,7 @@ export function HomeProfileBanner({format}:{format:TimeFormat}){
  }
  const profile=homeIdentity.profile,rating=ratingForFormat(profile,format),since=memberSince(profile.joinedAt);
  return <section className="home-profile-banner" aria-labelledby="home-profile-title">
-   <div className="home-profile-person"><PersonalAvatar handle={profile.handle}/><div className="home-profile-identity">
+   <div className="home-profile-person"><PersonalAvatar handle={profile.handle} profileAvatar={profile.avatar}/><div className="home-profile-identity">
     <span className="lobby-kicker">YOUR PLAYER PROFILE</span>
     <h1 id="home-profile-title"><CountryFlag country={profile.country}/><span>{profile.handle}</span></h1>
     <p>{since?'Member since '+since:'Verified player account'}</p>

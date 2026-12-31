@@ -52,13 +52,14 @@ test('all 36 licensed asset bytes match pinned checksums, allowed paths and exac
   for(const file of ['NOTICE.txt','manifest.json','chessnut-Apache-2.0.txt','chessnut-COPYRIGHT.txt','monge-MIT.txt'])assert.ok(fs.existsSync(path.join(out,'licenses/board-appearance',file)));
  }finally{fs.rmSync(out,{recursive:true,force:true});}
 });
-test('every hosted board renderer uses shared appearance, root provider, and avatar is self-only',()=>{
+test('every hosted board renderer uses shared appearance, root provider, and local avatar is self-only while public identity uses the closed catalogue',()=>{
  for(const name of ['PublicGame','BotGame','OpeningBoard','PuzzleBoard']){
   const source=fs.readFileSync(path.join(root,'apps/orbitchess-frontend/public',name+'.tsx'),'utf8');assert.match(source,/appearanceBoardProps\(preferences.board\)/,name);assert.match(source,/<AppearancePiece/,name);assert.doesNotMatch(source,/src=\{'\/pieces\//,name);
  }
  const arena=fs.readFileSync(path.join(root,'apps/orbitchess-frontend/public/ArenaSpectator.tsx'),'utf8');assert.match(arena,/<OpeningBoard/);
  const main=fs.readFileSync(path.join(root,'apps/orbitchess-frontend/main.tsx'),'utf8');assert.match(main,/<AppearanceProvider><App \/><\/AppearanceProvider>/);
  const dashboard=fs.readFileSync(path.join(root,'apps/orbitchess-frontend/public/PlayerDashboardExtras.tsx'),'utf8');assert.match(dashboard,/id:'appearance'/);assert.match(dashboard,/<AppearancePanel profile=\{data.profile\}/);
- const game=fs.readFileSync(path.join(root,'apps/orbitchess-frontend/public/PublicGame.tsx'),'utf8');assert.match(game,/<span className="public-avatar">♟<\/span>/);assert.match(game,/<PersonalAvatar kind="game"/);
- const directory=fs.readFileSync(path.join(root,'apps/orbitchess-frontend/public/PlayerDirectory.tsx'),'utf8');assert.doesNotMatch(directory,/PersonalAvatar|AvatarArtwork/);
+ const game=fs.readFileSync(path.join(root,'apps/orbitchess-frontend/public/PublicGame.tsx'),'utf8');assert.match(game,/<ProfileAvatar kind="game" avatar=/);assert.match(game,/<PersonalAvatar kind="game"/);
+ const directory=fs.readFileSync(path.join(root,'apps/orbitchess-frontend/public/PlayerDirectory.tsx'),'utf8');assert.doesNotMatch(directory,/PersonalAvatar|AvatarArtwork/);assert.match(directory,/<ProfileAvatar/);
+ const server=fs.readFileSync(path.join(root,"deploy/public/accounts.cjs"),"utf8");assert.ok(server.includes("["+AVATAR_STYLES.map(s=>"'"+s.id+"'").join(",")+"]"));
 });

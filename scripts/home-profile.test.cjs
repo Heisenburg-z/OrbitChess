@@ -8,6 +8,7 @@ const player={handle:'Test_player',joinedAt:Date.UTC(2025,2,5),country:'ZA',emai
 test('lobby profile exposes only verified safe account fields',()=>{
  const result=homeProfile({...player,email:'private@example.invalid',blockedPlayers:['private'],googleLinked:true,token:'secret'});
  assert.deepEqual(result,{handle:player.handle,joinedAt:player.joinedAt,country:'ZA',ratings:player.ratings});
+ assert.equal(homeProfile({...player,avatar:'knight'}).avatar,'knight');assert.equal(homeProfile({...player,avatar:'custom-url'}).avatar,null);
  assert.equal(homeProfile({...player,emailVerified:false}),null);assert.equal(homeProfile({...player,handle:'../evil'}),null);
 });
 test('rated categories use actual played Elo, both blitz controls share one, no invented unrated ratings',()=>{
