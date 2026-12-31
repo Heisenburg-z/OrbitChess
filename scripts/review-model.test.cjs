@@ -95,7 +95,7 @@ test('book played-arrow is retrospective, independent of engine grade, and yield
  assert.deepEqual(reviewMarks(true,true,last,undefined,board,undefined,true),[{...last,kind:'book'}]);
 });
 
-const {previewMove,moveConfirmed,canSendBuffered,livePollDelay,keyboardBoardClick}=require('../apps/orbitchess-frontend/public/boardInputModel.ts');
+const {previewMove,moveConfirmed,canSendBuffered,livePollDelay,keyboardBoardClick,isRecaptureTarget}=require('../apps/orbitchess-frontend/public/boardInputModel.ts');
 function inputGame(moves=[],extra={}){
  const chess=new Chess();moves.forEach(m=>chess.move(m));
  return {id:'test-game',fen:chess.fen(),moves,turn:chess.turn(),color:'w',revision:moves.length,clock:{w:60000,b:60000,running:true,incrementMs:0},format:'bullet',premove:null,result:null,...extra};
@@ -125,4 +125,32 @@ test('touch click with detail zero is not a second move; keyboard and assistive 
  assert.equal(keyboardBoardClick({detail:1,clientX:100,clientY:200},physical,1020),false);
  assert.equal(keyboardBoardClick({detail:0,clientX:0,clientY:0},physical,1020),true);
  assert.equal(keyboardBoardClick({detail:0,clientX:100,clientY:200},physical,1800),true);
+});
+
+test('recapture premove can select own occupied destination before opponent captures it',()=>{
+ const black=new Chess();['e4','d5'].forEach(m=>black.move(m));
+ assert.equal(isRecaptureTarget(black,'d8','d5'),true);
+ assert.equal(isRecaptureTarget(black,'d8','g8'),false); // friendly blockers
+ assert.equal(isRecaptureTarget(black,'g8','f6'),false); // empty target uses ordinary premove
+ assert.equal(isRecaptureTarget(black,'d8','d8'),false);
+ black.move('exd5');assert.equal(black.move({from:'d8',to:'d5'}).san,'Qxd5');
+ const white=new Chess();['d4','d5','c4','e6','Nc3','Nf6','cxd5'].forEach(m=>white.move(m));
+ assert.equal(isRecaptureTarget(white,'c3','d5'),true);
+ assert.equal(isRecaptureTarget(white,'c3','e2'),true);
+ assert.equal(isRecaptureTarget(white,'c3','d4'),false);
+ white.move('exd5');assert.equal(white.move({from:'c3',to:'d5'}).san,'Nxd5');
+});
+test('recapture intent supports white/black pawn captures but not pawn pushes, kings or blocked slider paths',()=>{
+ const w=new Chess('4k3/8/8/8/3B4/2P1P3/8/4K3 b - - 0 1');
+ assert.equal(isRecaptureTarget(w,'c3','d4'),true);
+ const b=new Chess('4k3/8/2p5/3n4/8/8/8/4K3 w - - 0 1');
+ assert.equal(isRecaptureTarget(b,'c6','d5'),true);
+ const push=new Chess('4k3/8/8/8/2N5/2P5/8/4K3 b - - 0 1');
+ assert.equal(isRecaptureTarget(push,'c3','c4'),false);
+ const king=new Chess('4k3/8/8/8/8/8/3Q4/4K3 b - - 0 1');
+ assert.equal(isRecaptureTarget(king,'d2','e1'),false);
+ const blocked=new Chess('4k3/8/8/8/R1P1N3/8/8/4K3 b - - 0 1');
+ assert.equal(isRecaptureTarget(blocked,'a4','e4'),false);
+ const possible=new Chess('4k3/8/8/8/R1r1N3/8/8/4K3 b - - 0 1');
+ assert.equal(isRecaptureTarget(possible,'a4','e4'),true);
 });
