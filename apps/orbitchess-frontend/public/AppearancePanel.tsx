@@ -1,3 +1,4 @@
+import {TitledName} from './TitleBadge';
 import React,{useEffect,useState} from 'react';
 import {AppearanceOwner,Appearance,AVATAR_STYLES,BOARD_THEMES,DEFAULT_APPEARANCE,PIECE_STYLES,ownerKey,pieceAssetUrl,sameOwner} from './appearanceModel';
 import {appearanceBoardProps,AvatarArtwork,useAppearance} from './Appearance';
@@ -12,7 +13,7 @@ function BoardPreview({draft}:{draft:Appearance}){
   }))}
  </div><small className="appearance-preview-hint">Selected and last-move highlights stay clearly visible.</small></div>;
 }
-export function AppearancePanel({profile}:{profile:AppearanceOwner}){
+export function AppearancePanel({profile}:{profile:AppearanceOwner&{title?:string|null}}){
  const {owner,preferences,save}=useAppearance(),[draft,setDraft]=useState<Appearance>(preferences),[status,setStatus]=useState(''),[error,setError]=useState('');
  const enabled=!!owner&&sameOwner(owner,profile),identity=owner?ownerKey(owner):'';
  useEffect(()=>{setDraft(preferences);},[identity,preferences.board,preferences.pieces,preferences.avatar]);
@@ -31,7 +32,7 @@ export function AppearancePanel({profile}:{profile:AppearanceOwner}){
  <span className="appearance-piece-sample" aria-hidden="true"><img alt="" src={pieceAssetUrl(piece.id,'w','n')}/><img alt="" src={pieceAssetUrl(piece.id,'b','k')}/></span><div><strong>{piece.label}</strong><small>{piece.description}</small><small>{piece.credit}</small></div><span className="appearance-option-check" aria-hidden="true">✓</span></label>)}</div></fieldset>
  <fieldset><legend>Personal avatar</legend><p className="appearance-avatar-disclosure">This browser-only avatar can override your account avatar in your personal view. Initials uses your saved profile avatar when available. To change the avatar shown to others, use Account → Settings.</p><div className="appearance-avatar-grid">{AVATAR_STYLES.map(avatar=><label key={avatar.id} className="appearance-option appearance-avatar-option">
  <input type="radio" name="avatar-style" value={avatar.id} checked={draft.avatar===avatar.id} onChange={()=>choose('avatar',avatar.id)}/><span className="appearance-avatar-sample"><AvatarArtwork avatar={avatar.id} initials={profile.handle}/></span><strong>{avatar.label}</strong><span className="appearance-option-check" aria-hidden="true">✓</span></label>)}</div></fieldset>
- </div><div className="appearance-preview-column"><BoardPreview draft={draft}/><div className="appearance-avatar-preview"><span className="appearance-avatar-sample"><AvatarArtwork avatar={draft.avatar} initials={profile.handle}/></span><div><strong>{profile.handle}</strong><small>Personal avatar preview</small></div></div></div></div>
+ </div><div className="appearance-preview-column"><BoardPreview draft={draft}/><div className="appearance-avatar-preview"><span className="appearance-avatar-sample"><AvatarArtwork avatar={draft.avatar} initials={profile.handle}/></span><div><strong><TitledName title={profile.title}>{profile.handle}</TitledName></strong><small>Personal avatar preview</small></div></div></div></div>
  {!enabled&&<p className="appearance-warning" role="status">Your verified account is not available for saving yet. Sign in again if needed. You can still preview the styles.</p>}
  {error&&<p className="appearance-warning" role="alert">{error}</p>}{status&&<p className="account-success" role="status">{status}</p>}
  <div className="appearance-actions"><a className="orbit-cta appearance-preview-jump" href="#appearance-board-preview">View preview ↑</a><button className="orbit-cta orbit-cta--primary" type="button" onClick={commit} disabled={!enabled||!changed}>Apply appearance</button><button className="orbit-cta" type="button" onClick={()=>{setDraft({...DEFAULT_APPEARANCE});setStatus('');setError('');}}>Reset preview to default</button>{changed&&<small>Unsaved preview</small>}</div>

@@ -11,3 +11,10 @@
 .title-actions{display:flex;flex-wrap:wrap;gap:.45rem}
 .title-review-card p,.title-review-card small{overflow-wrap:anywhere;white-space:pre-wrap}
 .title-list a{color:#b5efc6;text-decoration:underline}
+
+.titled-name{display:inline-flex;align-items:baseline;min-width:0;max-width:100%;vertical-align:baseline;gap:.35em;text-align:start}
+.titled-name>.verified-title-badge{margin-inline-end:0;align-self:baseline;flex:0 0 auto;width:max-content;max-width:100%;white-space:nowrap;overflow-wrap:normal}
+.titled-name-text{min-width:0;overflow-wrap:anywhere;white-space:normal}
+.public-player .titled-name-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile-identity-heading>h1{min-width:0}
+.verified-title-badge{font-size:min(.8em,1rem)}

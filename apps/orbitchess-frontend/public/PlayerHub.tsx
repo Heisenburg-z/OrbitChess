@@ -2,6 +2,7 @@ import React,{useRef} from 'react';
 import Link from '../link';
 import {usePathname,useRouter,useSearchParams} from '../navigation';
 import './player-hub.css';
+import {TitledName} from './TitleBadge';
 
 const destinations=[
  {href:'/dashboard',label:'Dashboard',icon:'▤'},
@@ -28,8 +29,8 @@ export function PlayerHubHeader({onSignOut,busy=false}:{onSignOut?:()=>void;busy
  </header>;
 }
 
-export function PlayerHandle({handle}:{handle:string}){
- return <h1>{handle.split('_').map((part,index)=><React.Fragment key={index}>{index>0&&<>_<wbr/></>}{part}</React.Fragment>)}</h1>;
+export function PlayerHandle({handle,title}:{handle:string;title?:string|null}){
+ return <h1><TitledName title={title}>{handle.split('_').map((part,index)=><React.Fragment key={index}>{index>0&&<>_<wbr/></>}{part}</React.Fragment>)}</TitledName></h1>;
 }
 
 export type HubTab<T extends string>={id:T;label:string;badge?:number};

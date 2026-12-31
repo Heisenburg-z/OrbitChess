@@ -1,8 +1,9 @@
+import {TitledName} from './TitleBadge';
 import React,{useEffect,useRef,useState} from 'react';
 import {command,type Color,type MatchChat as ChatState} from './publicClient';
 
 const reportReasons=[['harassment','Harassment or threats'],['hate','Hateful language'],['sexual-content','Sexual content'],['spam','Spam or scams'],['other','Other misconduct']] as const;
-export function MatchChat({gameId,chat,color,opponent,token,online,finished,sendCommand=command,onSafety,video=false}:{gameId:string;chat:ChatState;color:Color;opponent:string;token:string;online:boolean;finished:boolean;sendCommand?:typeof command;onSafety?:()=>void;video?:boolean}){
+export function MatchChat({gameId,chat,color,opponent,opponentTitle,token,online,finished,sendCommand=command,onSafety,video=false}:{gameId:string;chat:ChatState;color:Color;opponent:string;opponentTitle?:string|null;token:string;online:boolean;finished:boolean;sendCommand?:typeof command;onSafety?:()=>void;video?:boolean}){
  const [draft,setDraft]=useState(''),[pending,setPending]=useState(false),[error,setError]=useState(''),[feedback,setFeedback]=useState(''),[reason,setReason]=useState(''),[reportOpen,setReportOpen]=useState(false),[local,setLocal]=useState<ChatState|null>(null);
  const retry=useRef<{text:string;id:string}|null>(null),list=useRef<HTMLDivElement>(null),busy=useRef(false);
  const shown=local&&local.version>chat.version?local:chat;
@@ -26,10 +27,10 @@ export function MatchChat({gameId,chat,color,opponent,token,online,finished,send
   void act({action:'send',text,messageId:retry.current.id},()=>{setDraft(old=>old.trim()===text?'':old);retry.current=null;});
  }
  return <section className="match-chat" aria-label="Match chat">
-  <div className="match-chat-header"><div><h2>Match chat</h2><small>Only you and {opponent}</small></div><span className="match-chat-badge">Verified</span></div>
+  <div className="match-chat-header"><div><h2>Match chat</h2><small>Only you and <TitledName title={opponentTitle}>{opponent}</TitledName></small></div><span className="match-chat-badge">Verified</span></div>
   <p className="match-chat-note">Keep it respectful. Don't share personal details. Chat is temporary; reports save recent opponent messages for review.</p>
   <div ref={list} className="match-chat-messages" role="log" aria-label="Chat messages" aria-live="polite">
-   {shown.messages.length?shown.messages.map(m=><div key={m.by+':'+m.id} className={'match-chat-message '+(m.by===color?'mine':'theirs')}><small>{m.by===color?'You':opponent}</small><p>{m.text}</p></div>):<p className="match-chat-empty">{shown.blocked?'Opponent blocked.':shown.muted?'Opponent muted.':'No messages yet.'}</p>}
+   {shown.messages.length?shown.messages.map(m=><div key={m.by+':'+m.id} className={'match-chat-message '+(m.by===color?'mine':'theirs')}><small>{m.by===color?'You':<TitledName title={opponentTitle}>{opponent}</TitledName>}</small><p>{m.text}</p></div>):<p className="match-chat-empty">{shown.blocked?'Opponent blocked.':shown.muted?'Opponent muted.':'No messages yet.'}</p>}
   </div>
   {shown.unavailable?<p className="match-chat-note">Chat is temporarily unavailable.</p>:shown.suspended?<p className="match-chat-note">Your chat access is suspended. You can still play chess.</p>:finished?<p className="match-chat-note">Match finished. You can still report or block before leaving.</p>:!shown.canSend?<p className="match-chat-note">Messaging is unavailable right now.</p>:<form className="match-chat-compose" onSubmit={send}><label htmlFor="match-chat-input" className="match-chat-label">Message (up to 200 characters)</label><div><input id="match-chat-input" value={draft} onChange={e=>setDraft(e.target.value)} maxLength={200} placeholder="Say something…" autoComplete="off" disabled={!online}/><button type="submit" className="orbit-cta orbit-cta--primary" disabled={!online||pending||!draft.trim()}>Send</button></div></form>}
   <div className="match-chat-tools">

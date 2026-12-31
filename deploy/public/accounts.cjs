@@ -233,7 +233,8 @@ function openAccounts(filename,{now=Date.now,maxAccounts=5000,sendVerificationMa
  }
  function viewRow(row,id){
    const white=row.white_id===id,before=white?row.white_before:row.black_before,after=white?row.white_after:row.black_after;
-   return {id:row.id,format:row.format,status:row.status,friendly:!!row.friendly,startedAt:row.started,endedAt:row.ended,opponent:white?row.black_handle:row.white_handle,opponentTitle:identity(white?row.black_id:row.white_id,id,row.format).title,color:white?'w':'b',winner:row.winner,reason:row.reason,plies:JSON.parse(row.moves).length,ratingBefore:before,ratingAfter:after,ratingChange:before===null?null:after-before};
+   const w=identity(row.white_id,id,row.format),b=identity(row.black_id,id,row.format);
+   return {white:row.white_handle,black:row.black_handle,whiteTitle:w.title,blackTitle:b.title,whiteCountry:w.country,blackCountry:b.country,whiteAvatar:w.avatar,blackAvatar:b.avatar,whiteElo:w.elo===null?null:row.white_before,blackElo:b.elo===null?null:row.black_before,id:row.id,format:row.format,status:row.status,friendly:!!row.friendly,startedAt:row.started,endedAt:row.ended,opponent:white?row.black_handle:row.white_handle,opponentTitle:(white?b:w).title,color:white?'w':'b',winner:row.winner,reason:row.reason,plies:JSON.parse(row.moves).length,ratingBefore:before,ratingAfter:after,ratingChange:before===null?null:after-before};
  }
  const select='SELECT g.*,w.handle AS white_handle,b.handle AS black_handle FROM games g JOIN accounts w ON w.id=g.white_id JOIN accounts b ON b.id=g.black_id';
  function history(id,offset=0){if(!Number.isInteger(offset)||offset<0||offset>10000)throw new LobbyError('Invalid page.');
