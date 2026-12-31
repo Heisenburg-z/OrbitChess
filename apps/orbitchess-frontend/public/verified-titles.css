@@ -1,4 +1,4 @@
-.verified-title-badge{display:inline-flex;align-items:center;justify-content:center;background:#a61d29;color:#fff;border:1px solid #f39aa1;border-radius:4px;font:800 .74em/1.25 system-ui,sans-serif;letter-spacing:.02em;padding:.16em .37em;margin-inline-end:.36em;flex:none;vertical-align:.1em;white-space:nowrap}
+.verified-title-badge{display:inline-flex;align-items:center;justify-content:center;background:#dc2626;color:#fff;border:1px solid #dc2626;border-radius:2px;font:800 .8em/1.25 system-ui,sans-serif;letter-spacing:.02em;padding:.16em .37em;margin-inline-end:.36em;flex:none;vertical-align:.1em;white-space:nowrap}
 .title-panel,.title-form,.title-list,.title-review-card{min-width:0;display:grid;gap:.65rem}
 .title-form label,.title-list label{font-size:.82rem;font-weight:650}
 .title-form input:not([type=checkbox]),.title-form select,.title-list select,.title-list textarea{width:100%;min-width:0;max-width:100%;box-sizing:border-box;border:1px solid #607c6f;background:#192a24;color:#f1f5f3;border-radius:6px;padding:.65rem}
