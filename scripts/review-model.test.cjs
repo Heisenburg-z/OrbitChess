@@ -94,3 +94,35 @@ test('book played-arrow is retrospective, independent of engine grade, and yield
  assert.deepEqual(reviewMarks(true,false,last,'Blunder',board,evaluation,true),[{...last,kind:'played',grade:'Blunder'},{from:'e7',to:'e5',kind:'suggested'}]);
  assert.deepEqual(reviewMarks(true,true,last,undefined,board,undefined,true),[{...last,kind:'book'}]);
 });
+
+const {previewMove,moveConfirmed,canSendBuffered,livePollDelay,keyboardBoardClick}=require('../apps/orbitchess-frontend/public/boardInputModel.ts');
+function inputGame(moves=[],extra={}){
+ const chess=new Chess();moves.forEach(m=>chess.move(m));
+ return {id:'test-game',fen:chess.fen(),moves,turn:chess.turn(),color:'w',revision:moves.length,clock:{w:60000,b:60000,running:true,incrementMs:0},format:'bullet',premove:null,result:null,...extra};
+}
+test('optimistic preview moves only a legal owned piece and never changes server state',()=>{
+ const before=inputGame(),original=before.fen,p=previewMove(before,{from:'e2',to:'e4'});
+ assert.ok(p);assert.equal(p.san,'e4');assert.equal(p.ply,1);assert.equal(new Chess(p.fen).get('e4').type,'p');assert.equal(before.fen,original);assert.deepEqual(before.moves,[]);
+ assert.equal(previewMove(before,{from:'e2',to:'e5'}),null);assert.equal(previewMove(inputGame(['e4']),{from:'g1',to:'f3'}),null);
+ assert.equal(previewMove(inputGame([],{clock:{running:false}}),{from:'e2',to:'e4'}),null);
+ assert.equal(moveConfirmed(p,inputGame(['e4','e5'])),true);assert.equal(moveConfirmed(p,inputGame(['d4'])),false);assert.equal(moveConfirmed(p,inputGame(['e4'],{id:'different-game'})),false);
+});
+test('buffered premove only applies at the observed opponent ply or its one-move race',()=>{
+ const intent={gameId:'test-game',ply:1,revision:1,from:'g1',to:'f3'};
+ assert.equal(canSendBuffered(intent,inputGame(['e4'])),true);
+ assert.equal(canSendBuffered(intent,inputGame(['e4','e5'])),true);
+ for(const g of [inputGame(),inputGame(['e4','e5','Nf3']),inputGame(['e4'],{id:'other'}),inputGame(['e4'],{result:{winner:'w'}}),inputGame(['e4'],{premove:undefined}),inputGame(['e4'],{clock:{running:false}})])assert.equal(canSendBuffered(intent,g),false);
+});
+test('bullet polling stays within the existing budget and rechecks promptly after a command',()=>{
+ assert.equal(livePollDelay(inputGame(['e4']),false),650);assert.equal(livePollDelay(inputGame(),false),950);assert.equal(livePollDelay(inputGame(),true),250);
+ assert.ok(60000/livePollDelay(inputGame(['e4']),false)<150);
+});
+
+test('touch click with detail zero is not a second move; keyboard and assistive activation remain',()=>{
+ const physical={x:100,y:200,at:1000};
+ assert.equal(keyboardBoardClick({detail:0,pointerType:'touch',clientX:100,clientY:200},physical,1020),false);
+ assert.equal(keyboardBoardClick({detail:0,clientX:101,clientY:201},physical,1020),false);
+ assert.equal(keyboardBoardClick({detail:1,clientX:100,clientY:200},physical,1020),false);
+ assert.equal(keyboardBoardClick({detail:0,clientX:0,clientY:0},physical,1020),true);
+ assert.equal(keyboardBoardClick({detail:0,clientX:100,clientY:200},physical,1800),true);
+});

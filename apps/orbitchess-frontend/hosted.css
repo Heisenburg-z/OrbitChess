@@ -37,7 +37,7 @@
 .public-turn{font-size:.76rem;color:var(--orbit-muted);margin-left:auto;padding:.4rem .65rem;border-radius:7px;border:1px solid var(--orbit-line);white-space:nowrap}
 .public-turn.active{color:#b8f3d3;background:#244b37;border-color:#457858}
 .public-board{width:100%;aspect-ratio:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));border:3px solid var(--appearance-border,#415e4b);border-radius:8px;overflow:hidden;box-shadow:0 15px 45px #0007}
-.public-square{position:relative;display:grid;place-items:center;width:100%;height:100%;padding:0;min-width:0;min-height:0;border:0;touch-action:manipulation;cursor:pointer}
+.public-square{position:relative;display:grid;place-items:center;width:100%;height:100%;padding:0;min-width:0;min-height:0;border:0;touch-action:none;cursor:pointer}
 .public-square.light{background:var(--appearance-light,#eadfc2);color:var(--appearance-light-ink,#5b7659)}.public-square.dark{background:var(--appearance-dark,#659273);color:var(--appearance-dark-ink,#e8e1cc)}
 .public-square.last{background:#c8cc83}.public-square.selected{background:#efc97d}
 .public-square.legal:after{content:'';position:absolute;inset:36%;background:var(--appearance-target,#183d306a);border-radius:50%;pointer-events:none;z-index:2}
@@ -109,13 +109,13 @@
 .review-explanation{border:1px solid var(--orbit-line);border-radius:8px;background:#203a30;padding:.65rem;display:grid;gap:.35rem}.review-explanation strong{font-size:.85rem}.review-explanation small{font-size:.68rem;color:var(--orbit-muted)}
 .review-line{font-family:ui-monospace,monospace}
 .public-game-grid:has(.with-evaluation){align-items:start}.public-game-grid:has(.with-evaluation) .public-game-info{align-self:start}
-@media(max-width:670px){.public-board-wrap.with-evaluation .public-board{width:calc(100% - 26px)}.evaluation-bar{flex-basis:20px}.public-board-wrap.with-evaluation{gap:6px}.public-board-zone:has(.premove-cancel){width:min(100%,calc(100dvh - 275px))}}
+@media(max-width:670px){.public-board-wrap.with-evaluation .public-board{width:calc(100% - 26px)}.evaluation-bar{flex-basis:20px}.public-board-wrap.with-evaluation{gap:6px}}
 @media(prefers-reduced-motion:reduce){.evaluation-white{transition:none}}
 .board-review-nav{gap:.5rem;padding:.35rem .45rem;background:#172b25;border:1px solid var(--orbit-line);border-radius:8px}
 .board-review-nav button{min-height:36px;min-width:38px}
 @media(min-width:900px){.public-game-grid:has(.with-evaluation){max-width:1000px;grid-template-columns:minmax(0,560px) minmax(300px,380px);gap:1.35rem}.public-board-zone:has(.with-evaluation){max-width:560px;position:sticky;top:12px;align-self:start}}
 @media(max-width:670px){.board-review-nav button{min-height:34px;min-width:30px}}
-.public-board-surface{position:relative;width:100%;min-width:0;aspect-ratio:1;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.public-board-surface{position:relative;width:100%;min-width:0;aspect-ratio:1;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
 .public-board-wrap.with-evaluation .public-board-surface{width:calc(100% - 34px)}
 .public-board-wrap.with-evaluation .public-board-surface .public-board{width:100%}
 .board-arrows{position:absolute;inset:3px;z-index:4;width:calc(100% - 6px);height:calc(100% - 6px);pointer-events:none}
