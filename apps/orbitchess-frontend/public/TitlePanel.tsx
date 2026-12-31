@@ -6,7 +6,7 @@ type Application={id:string;title:ChessTitle;status:Status;reference:string;subm
 type Own={enabled:boolean;canReview:boolean;title:ChessTitle|null;applications:Application[];nextApplyAt:number};
 type Review=Application&{handle:string;notification:'queued'|'sent'|'failed'|'unavailable';self:boolean};
 type Queue={applications:Review[];nextOffset:number|null};
-const safeReference=(url:string)=>/^https:\/\/(?:ratings\.fide\.com\/profile\/[1-9][0-9]{3,10}|msa\.uschess\.org\/MbrDtlMain\.php\?[1-9][0-9]{7})$/.test(url);
+export const safeReference=(url:string)=>/^https:\/\/(?:ratings\.fide\.com\/profile\/[1-9][0-9]{3,10}|ratings\.uschess\.org\/player\/[1-9][0-9]{7}|msa\.uschess\.org\/MbrDtlMain\.php\?[1-9][0-9]{7})$/.test(url);
 function ReviewCard({row,disabled,decide}:{row:Review;disabled:boolean;decide:(id:string,action:'approve'|'reject'|'revoke',note:string,confirm:boolean)=>Promise<void>}){
  const [note,setNote]=useState(''),[confirm,setConfirm]=useState(false);
  return <article className="title-review-card"><div className="title-review-heading"><strong>{row.handle} · {row.title}</strong><span className="title-status">{row.status}</span></div>
@@ -32,7 +32,7 @@ export function TitlePanel({token,onTitle}:{token:string;onTitle:(title:string|n
  {error&&<p role="alert" className="public-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
  {!own?.enabled?<p>New title applications are not available right now.</p>:pending?<p>You have an application pending review.</p>:cooldown?<p>You can apply again 24 hours after your last application.</p>:<form className="title-form" onSubmit={e=>{e.preventDefault();void mutate(async()=>{await request<Own>('social/title-apply',{title,reference,consent},token);setReference('');setConsent(false);},'Application submitted for moderator review.');}}>
  <label htmlFor="requested-title">Official chess title</label><select id="requested-title" value={title} onChange={e=>{setTitle(e.target.value as ChessTitle);setReference('');}}>{Object.entries(TITLE_NAMES).map(([id,name])=><option value={id} key={id}>{id} · {name}</option>)}</select>
- <label htmlFor="title-reference">{title==='NM'?'US Chess ID or official MSA profile URL':'FIDE ID or official FIDE profile URL'}</label><input id="title-reference" value={reference} onChange={e=>setReference(e.target.value)} maxLength={160} placeholder={title==='NM'?'8-digit US Chess ID':'FIDE player ID'}/>
+ <label htmlFor="title-reference">{title==='NM'?'US Chess ID or official MUIR profile URL (legacy MSA accepted)':'FIDE ID or official FIDE profile URL'}</label><input id="title-reference" value={reference} onChange={e=>setReference(e.target.value)} maxLength={160} placeholder={title==='NM'?'8-digit US Chess ID':'FIDE player ID'}/>
  <label className="title-check"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I consent to authorized review of this federation reference, and understand an approved badge is visible under my profile privacy settings. Do not submit identity documents, passwords or private contact details.</label>
  <button className="orbit-cta orbit-cta--primary" type="submit" disabled={busy||!consent||!reference.trim()}>Submit title application</button>
  </form>}

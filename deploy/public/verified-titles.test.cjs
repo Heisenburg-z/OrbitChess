@@ -19,7 +19,8 @@ const approve=(row,note='Official title and account ownership independently veri
 function finished(s,a,b){const id=randomBytes(18).toString('base64url'),chess=new Chess();s.begin({id,whiteId:a.id,blackId:b.id,format:'rapid',fen:chess.fen()});chess.move('e4');chess.move('e5');s.finish({id,moves:chess.history(),fen:chess.fen(),result:{winner:'w',reason:'resigned'}});return id;}
 test('strict official references and configured moderator IDs reject malicious URLs, non-title strings and malformed configuration',()=>{
  assert.equal(parseEvidence('GM','https://ratings.fide.com/profile/987654321').key,'fide:987654321');
- assert.equal(parseEvidence('NM','https://msa.uschess.org/MbrDtlMain.php?12345678').key,'uschess:12345678');
+ for(const reference of ['12345678','https://msa.uschess.org/MbrDtlMain.php?12345678','https://ratings.uschess.org/player/12345678'])assert.deepEqual(parseEvidence('NM',reference),{key:'uschess:12345678',url:'https://ratings.uschess.org/player/12345678'});
+ for(const reference of ['http://ratings.uschess.org/player/12345678','https://ratings.uschess.org.evil.test/player/12345678','https://ratings.uschess.org@evil.test/player/12345678','https://ratings.uschess.org/player/12345678?redirect=x','https://ratings.uschess.org/player/12345678/stats','https://ratings.uschess.org/player/12345678#x','https://ratings.uschess.org/player/01234567','https://ratings.uschess.org/player/123456789','https://msa.uschess.org/MbrDtlMain.php?12345678&x=1'])assert.throws(()=>parseEvidence('NM',reference),/US Chess/);
  for(const reference of ['http://ratings.fide.com/profile/12345','https://ratings.fide.com.evil.test/profile/12345','https://ratings.fide.com@evil.test/profile/12345','https://ratings.fide.com/profile/12345?redirect=x','https://ratings.fide.com/profile/012345','<svg>','https://127.0.0.1/profile/55555'])assert.throws(()=>parseEvidence('GM',reference),/FIDE/);
  assert.throws(()=>parseEvidence('XYZ','12345'),/supported/);assert.throws(()=>parseEvidence('NM','https://ratings.fide.com/profile/12345'),/US Chess/);
  assert.deepEqual(parseModerators('invalid'),[]);const id='A'.repeat(24);assert.deepEqual(parseModerators(id+','+id),[id]);assert.deepEqual(parseModerators(id+',broken'),[]);
@@ -97,5 +98,17 @@ test('queue capacity, pending unverified protection and disabled submission fail
    db.exec('BEGIN');for(let i=0;i<200;i++){const id=randomBytes(18).toString('base64url');add.run(id,'synthetic_q_'+i,Buffer.alloc(16),Buffer.alloc(64),1,1);insert.run(randomBytes(18).toString('base64url'),id,'GM','fide:'+i,'https://ratings.fide.com/profile/12345',1);}db.exec('COMMIT');
   }finally{db.close();}
   assert.throws(()=>f.s.titles.apply(f.a.id,application()),/queue is full/);
+ }finally{f.close();}
+});
+
+test('MUIR and legacy MSA are one approved claim; existing legacy links display canonical MUIR',async()=>{
+ const f=await fixture();try{
+  const row=f.s.titles.apply(f.a.id,application('NM','https://msa.uschess.org/MbrDtlMain.php?12345678')).applications[0];
+  assert.equal(row.reference,'https://ratings.uschess.org/player/12345678');
+  const db=new DatabaseSync(f.dbFile);try{db.prepare('UPDATE title_applications SET evidence_url=? WHERE id=?').run('https://msa.uschess.org/MbrDtlMain.php?12345678',row.id);}finally{db.close();}
+  assert.equal(f.s.titles.own(f.a.id).applications[0].reference,'https://ratings.uschess.org/player/12345678');
+  assert.equal(f.s.titles.queue(f.mod.id).applications[0].reference,'https://ratings.uschess.org/player/12345678');
+  f.s.titles.decide(f.mod.id,approve(row));const duplicate=f.s.titles.apply(f.b.id,application('NM','https://ratings.uschess.org/player/12345678')).applications[0];
+  assert.throws(()=>f.s.titles.decide(f.mod.id,approve(duplicate)),/already claimed/);
  }finally{f.close();}
 });

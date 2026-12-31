@@ -12,9 +12,9 @@ function parseEvidence(title,value){
  if(!TITLES.includes(title)||typeof value!=='string'||value.length>160)throw new LobbyError('Choose a supported title and its official registry reference.');
  const text=value.trim();let match;
  if(title==='NM'){
-   match=text.match(/^(?:https:\/\/msa\.uschess\.org\/MbrDtlMain\.php\?)?([1-9][0-9]{7})$/);
-   if(!match)throw new LobbyError('For NM, enter an eight-digit US Chess ID or its official MSA player profile URL.');
-   return {key:'uschess:'+match[1],url:'https://msa.uschess.org/MbrDtlMain.php?'+match[1]};
+   match=text.match(/^(?:(?:https:\/\/ratings\.uschess\.org\/player\/)|(?:https:\/\/msa\.uschess\.org\/MbrDtlMain\.php\?))?([1-9][0-9]{7})$/);
+   if(!match)throw new LobbyError('For NM, enter an eight-digit US Chess ID or its official MUIR or legacy MSA player profile URL.');
+   return {key:'uschess:'+match[1],url:'https://ratings.uschess.org/player/'+match[1]};
  }
  match=text.match(/^(?:https:\/\/ratings\.fide\.com\/profile\/)?([1-9][0-9]{3,10})\/?$/);
  if(!match)throw new LobbyError('Enter a FIDE player ID or an exact official FIDE profile URL.');
@@ -48,7 +48,12 @@ function openTitles(db,{now,transaction,moderatorIds=[],notify=null}){
  const requirePlayer=id=>{if(!verified(id))throw new LobbyError('Sign in with a verified account.',401);};
  const requireEnabled=()=>{if(!enabled())throw new LobbyError('Title applications are not enabled yet.',503);};
  const requireReviewer=id=>{if(!canReview(id))throw new LobbyError('Title review is restricted to authorized moderators.',403);};
- function view(row){return {id:row.id,title:row.title,status:row.status,reference:row.evidence_url,submittedAt:row.submitted,decidedAt:row.decided,note:row.note};}
+ function view(row){
+   // Canonicalize previously stored legacy MSA references without altering private records.
+   const uschess=row.title==='NM'&&/^uschess:[1-9][0-9]{7}$/.test(row.registry_key);
+   const reference=uschess?'https://ratings.uschess.org/player/'+row.registry_key.slice(8):row.evidence_url;
+   return {id:row.id,title:row.title,status:row.status,reference,submittedAt:row.submitted,decidedAt:row.decided,note:row.note};
+ }
  function own(id){
    requirePlayer(id);
    const rows=db.prepare('SELECT * FROM title_applications WHERE account_id=? ORDER BY submitted DESC,id DESC LIMIT 10').all(id);

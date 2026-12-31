@@ -18,4 +18,11 @@ try{
   const panel=fs.readFileSync(path.join(root,'apps/orbitchess-frontend/public/TitlePanel.tsx'),'utf8');
   assert.doesNotMatch(panel,/dangerouslySetInnerHTML/);assert.match(panel,/own\?\.canReview/);assert.match(panel,/social\/title-decision/);
  });
+ const panelBundle=path.join(dir,'title-panel.cjs');
+ buildSync({entryPoints:[path.join(root,'apps/orbitchess-frontend/public/TitlePanel.tsx')],bundle:true,platform:'node',format:'cjs',outfile:panelBundle,jsx:'automatic',loader:{'.css':'empty'}});
+ const {safeReference}=require(panelBundle);
+ test('moderator link only permits exact official MUIR, FIDE or legacy MSA profiles',()=>{
+  for(const ref of ['https://ratings.uschess.org/player/12345678','https://msa.uschess.org/MbrDtlMain.php?12345678','https://ratings.fide.com/profile/12345678'])assert.equal(safeReference(ref),true);
+  for(const ref of ['http://ratings.uschess.org/player/12345678','https://ratings.uschess.org.evil.test/player/12345678','https://ratings.uschess.org@evil.test/player/12345678','https://ratings.uschess.org/player/12345678?redirect=x','https://ratings.uschess.org/player/12345678/stats','https://ratings.uschess.org/player/12345678#x','https://msa.uschess.org/MbrDtlMain.php?12345678&redirect=x'])assert.equal(safeReference(ref),false);
+ });
 }finally{fs.rmSync(dir,{recursive:true,force:true});}
