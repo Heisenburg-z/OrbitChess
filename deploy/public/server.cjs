@@ -4,7 +4,7 @@ const net=require('node:net');
 const {createLobby,LobbyError,tokenPattern,keyOf,FORMATS}=require('./lobby.cjs');
 const prodOrigin='https://chess.devorbit.co.za';
 const prodHost='chess-api.devorbit.co.za';
-const routes=new Set(['/v1/health','/v1/session','/v1/status','/v1/join','/v1/cancel','/v1/move','/v1/resign','/v1/ready','/v1/draw','/v1/premove','/v1/account/register','/v1/account/login','/v1/account/logout','/v1/account/profile','/v1/account/history','/v1/account/game','/v1/account/verify','/v1/account/resend','/v1/chat','/v1/account/unblock','/v1/account/reset-request','/v1/account/reset-password','/v1/account/google-start','/v1/account/google-finish','/v1/players/search','/v1/players/leaderboard','/v1/players/head-to-head','/v1/players/profile','/v1/players/game','/v1/social/dashboard','/v1/social/privacy','/v1/social/friend','/v1/social/challenge']);
+const routes=new Set(['/v1/health','/v1/session','/v1/status','/v1/join','/v1/cancel','/v1/move','/v1/resign','/v1/ready','/v1/draw','/v1/premove','/v1/account/register','/v1/account/login','/v1/account/logout','/v1/account/profile','/v1/account/history','/v1/account/game','/v1/account/verify','/v1/account/resend','/v1/chat','/v1/account/unblock','/v1/account/reset-request','/v1/account/reset-password','/v1/account/google-start','/v1/account/google-finish','/v1/players/search','/v1/players/leaderboard','/v1/players/head-to-head','/v1/players/profile','/v1/players/game','/v1/social/dashboard','/v1/social/privacy','/v1/social/country','/v1/social/friend','/v1/social/challenge']);
 const videoRoutes=new Set(['capability','join','status','cancel','leave','ready','move','draw','premove','resign','signal','chat'].map(a=>'/v1/video/'+a));
 const botOwnerRoutes=new Set(['list','register','rotate','revoke','history','pgn','visibility'].map(action=>'/v1/arena/owner/'+action));
 const botWatchRoutes=new Set(['list','game'].map(action=>'/v1/arena/watch/'+action));
@@ -157,6 +157,7 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
         else if(route==='/v1/players/game')value=social.publicGame(accountId,body);
         else if(route==='/v1/social/dashboard')value={...social.dashboard(accountId),friendlyGame:lobby.getFriendGame(accountId)};
         else if(route==='/v1/social/privacy')value=social.setPrivacy(accountId,body);
+        else if(route==='/v1/social/country')value=accounts.setCountry(accountId,body);
         else if(route==='/v1/social/friend')value=social.friend(accountId,body);
         else if(route==='/v1/social/challenge'){
           if(body.action==='send'||body.action==='accept')lobby.attachAccount(token,accountId);

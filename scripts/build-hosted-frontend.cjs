@@ -54,6 +54,7 @@ async function main(){
   const licenses=path.join(out,'licenses');fs.mkdirSync(licenses,{recursive:true});
   fs.copyFileSync(path.join(root,'node_modules/@mliebelt/pgn-parser/LICENSE'),path.join(licenses,'pgn-parser.txt'));
   fs.copyFileSync(path.join(root,'node_modules/@mliebelt/pgn-types/LICENSE'),path.join(licenses,'pgn-types.txt'));
+  require('./copy-country-flags.cjs')(out);
   require('./copy-postgame-engine.cjs')(out);
   console.log('OrbitChess static frontend ready: dist/orbitchess-frontend');
 }

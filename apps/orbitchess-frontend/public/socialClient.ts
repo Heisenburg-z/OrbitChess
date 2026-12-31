@@ -1,7 +1,7 @@
 import {request,type PlayerProfile,type Rating,type SavedGame,type TimeFormat,type Color,type Result} from './publicClient';
 export type Privacy={profile:boolean;history:boolean;presence:boolean};
 export type Relationship='friend'|'sent'|'received'|null;
-export type PublicPlayer={handle:string;joinedAt:number;self:boolean;online:boolean|null;ratings:Rating[];relationship:Relationship;historyShared:boolean};
+export type PublicPlayer={country?:string|null;handle:string;joinedAt:number;self:boolean;online:boolean|null;ratings:Rating[];relationship:Relationship;historyShared:boolean};
 export type PublicMatch={id:string;format:TimeFormat;friendly:boolean;startedAt:number;endedAt:number;reason:Result['reason'];winner:Color|null;white:string;black:string;plies:number};
 export type DirectoryProfile=PublicPlayer&{games:PublicMatch[];nextOffset:number|null};
 export type Friend={handle:string;relationship:Exclude<Relationship,null>;online:boolean|null;profileShared:boolean};
@@ -15,7 +15,7 @@ export const privacySave=(token:string,privacy:Privacy)=>request<Privacy>('socia
 export const friendAction=(token:string,handle:string,action:'request'|'accept'|'remove')=>request<Friend[]>('social/friend',{handle,action},token);
 export const challengeAction=(token:string,body:{action:'send';handle:string;format:TimeFormat}|{action:'accept'|'decline'|'cancel';id:string})=>request<{challenges:Challenge[];gameId?:string}>('social/challenge',body,token);
 
-export type LeaderboardEntry=Omit<Rating,'category'>&{rank:number|null;handle:string;self:boolean};
+export type LeaderboardEntry=Omit<Rating,'category'>&{rank:number|null;handle:string;self:boolean;country?:string|null};
 export type Leaderboard={category:Rating['category'];entries:LeaderboardEntry[];total:number;rankedCount:number;my:{elo:number;played:number;rank:number|null;publicProfile:boolean}|null;nextOffset:number|null};
 export const playerLeaderboard=(category:Rating['category'],offset:number,token:string)=>request<Leaderboard>('players/leaderboard',{category,offset},token);
 

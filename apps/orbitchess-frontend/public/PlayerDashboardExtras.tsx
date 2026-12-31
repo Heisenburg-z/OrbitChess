@@ -1,3 +1,4 @@
+import {CountryFlag} from './CountryFlag';
 import React,{useEffect,useRef,useState} from 'react';
 import Link from '../link';
 import {useRouter} from '../navigation';
@@ -47,7 +48,7 @@ export function PlayerDashboardExtras(){
  {!token.current?<section className="account-panel social-history"><h1>Player dashboard</h1><p>Sign in to see your ratings, games and friends.</p><Link className="orbit-cta orbit-cta--primary" href="/account">Sign in</Link></section>:<>
  {error&&<p className="public-message public-error" role="alert">{error}</p>}{actionError&&<p className="public-message public-error" role="alert">{actionError}</p>}{notice&&<p className="account-success" role="status">{notice}</p>}
  {!data?<section className="public-wait"><h1>{busy?'Loading your dashboard…':'Dashboard unavailable'}</h1><button className="orbit-cta" disabled={busy} onClick={()=>void refresh(true)}>Retry</button><Link className="orbit-cta" href="/account">Account</Link></section>:<>
- <section className="account-intro player-hub-identity"><div><p className="orbit-eyebrow">PLAYER DASHBOARD</p><PlayerHandle handle={data.profile.handle}/><p>Track your progress, match history and connections.</p></div><span className="account-avatar">{data.profile.handle.slice(0,2).toUpperCase()}</span></section>
+ <section className="account-intro player-hub-identity"><div><p className="orbit-eyebrow">PLAYER DASHBOARD</p><div><CountryFlag country={data.profile.country}/><PlayerHandle handle={data.profile.handle}/></div><p>Track your progress, match history and connections.</p></div><span className="account-avatar">{data.profile.handle.slice(0,2).toUpperCase()}</span></section>
  {data.friendlyGame&&<section className="social-invite account-panel" role="status"><div><h2>Your friendly match is ready</h2><p>{formatName(data.friendlyGame.format)} · Unrated. Join before the ready timer expires.</p></div><Link className="orbit-cta orbit-cta--primary" href={friendlyLink(data.friendlyGame.format)}>Join friendly game</Link></section>}
  <HubTabs prefix="dashboard" label="Dashboard sections" tabs={tabs} active={active} onSelect={select}/>
  <HubPanel prefix="dashboard" id="overview" active={active}>
@@ -60,7 +61,7 @@ export function PlayerDashboardExtras(){
  </HubPanel>
  <HubPanel prefix="dashboard" id="privacy" active={active}>
  <section className="account-panel"><h2 id="privacy">Privacy settings</h2><p>Manage whether you appear in the player directory and leaderboards. New sign-ups have a public profile by default unless they opt out. Existing settings are unchanged. Email, game history and online status have separate privacy protections.</p>{privacy&&<form className="social-privacy" onSubmit={e=>{e.preventDefault();void mutate(async()=>{const saved=await privacySave(token.current,privacy);setPrivacy(saved);},'Privacy settings saved.');}}>
- <label><input type="checkbox" checked={privacy.profile} onChange={e=>setPrivacy(p=>p?{...p,profile:e.target.checked,history:e.target.checked?p.history:false}:p)}/><span><strong>Public player profile</strong><small>Show username, joining date and rated statistics to anyone, including on public leaderboards.</small></span></label>
+ <label><input type="checkbox" checked={privacy.profile} onChange={e=>setPrivacy(p=>p?{...p,profile:e.target.checked,history:e.target.checked?p.history:false}:p)}/><span><strong>Public player profile</strong><small>Show username, optional country flag, joining date and rated statistics to anyone, including on public leaderboards.</small></span></label>
  <label><input type="checkbox" disabled={!privacy.profile} checked={privacy.history} onChange={e=>setPrivacy(p=>p?{...p,history:e.target.checked}:p)}/><span><strong>Public game history</strong><small>Anyone can see completed games only if your opponent also opts in.</small></span></label>
  <label><input type="checkbox" checked={privacy.presence} onChange={e=>setPrivacy(p=>p?{...p,presence:e.target.checked}:p)}/><span><strong>Show online status</strong><small>Friends and public profile visitors may see when you are online. Blocks affect signed-in interactions; public pages remain visible anonymously.</small></span></label>
  <button className="orbit-cta orbit-cta--primary" disabled={busy} type="submit">Save privacy settings</button></form>}</section><section className="account-panel player-overview-actions"><div><h2>Account controls</h2><p>Manage security and blocked players.</p></div><Link className="orbit-cta" href="/account?tab=settings">Account settings</Link></section></HubPanel>

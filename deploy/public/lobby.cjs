@@ -153,7 +153,7 @@ function createLobby({accounts=null,now=()=>performance.now(), chooseWhite=()=>r
   function view(id,s){
     const g=s.gameId?games.get(s.gameId):null, side=g&&color(g,id);
     if(g&&side){settleClock(g,now());persistResult(g);trimFinished();return {state:'game',game:{id:g.id,color:side,fen:g.chess.fen(),turn:g.chess.turn(),revision:g.revision,moves:g.chess.history(),lastMove:g.lastMove,result:g.result,format:g.format,
-      ready:g.startedAt!==null||g.ready.has(side),clock:g.clock?{...g.clock,running:g.startedAt!==null&&!g.result}:null,drawOffer:g.drawOffer,premove:g.premoves[side],...(g.ranked?{ranked:true,...(g.ranked.friendly?{friendly:true}:{}),whiteName:g.ranked.white,blackName:g.ranked.black,saved:g.saved,chat:chatView(g,side)}:{} )}};}
+      ready:g.startedAt!==null||g.ready.has(side),clock:g.clock?{...g.clock,running:g.startedAt!==null&&!g.result}:null,drawOffer:g.drawOffer,premove:g.premoves[side],...(g.ranked?{ranked:true,...(g.ranked.friendly?{friendly:true}:{}),whiteName:g.ranked.white,blackName:g.ranked.black,...(accounts.identity?(()=>{const viewer=s.accountId,w=accounts.identity(g.ranked.whiteId,viewer,g.format),b=accounts.identity(g.ranked.blackId,viewer,g.format);return {whiteCountry:w.country,blackCountry:b.country,whiteElo:w.elo,blackElo:b.elo};})():{}),saved:g.saved,chat:chatView(g,side)}:{} )}};}
     if(queue.has(id))return {state:'waiting',format:queue.get(id).format};
     return {state:'idle'};
   }

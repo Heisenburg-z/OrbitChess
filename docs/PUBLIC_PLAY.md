@@ -207,3 +207,8 @@ alternate variations, and annotate individual positions. Completed public games
 can be copied to a local study; this never edits the original record. Studies
 stay in browser storage, and PGN export provides a portable backup. Standard
 chess only; no paid service, account or backend change. See [Study Room](STUDIES.md).
+
+### Optional country flag
+Account → Settings lets a verified player choose or clear a country/region (ISO 3166-1 alpha-2); no location inference or geolocation occurs. Country is self-declared, not proof of nationality. Other viewers see it only under existing public-profile and block rules; one's own setting is visible privately. Guest accounts have no flag. The backend migration adds a nullable account field; existing accounts stay unset. A frontend paired with an older backend hides the setting. Rebuild both the public backend and hosted frontend together.
+
+The country names/code list was derived from the 249 official ISO entries in [flag-icons 7.9.0](https://www.npmjs.com/package/flag-icons/v/7.9.0), MIT, whose license is retained beside the list. The pinned package supplies local 4:3 SVG flags served from same-origin static assets, with Unicode and visible two-letter codes as fallback if the image fails. No external flag API, image request, or tracking.

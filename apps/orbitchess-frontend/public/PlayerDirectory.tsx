@@ -1,3 +1,4 @@
+import {CountryFlag} from './CountryFlag';
 import React,{useEffect,useRef,useState} from 'react';
 import Link from '../link';
 import {readAccountToken,formatName,timeFormats,type TimeFormat, type Rating} from './publicClient';
@@ -17,7 +18,7 @@ export function RatingTiles({ratings}:{ratings:Rating[]}){
 }
 function PlayerCard({player}:{player:PublicPlayer}){
  return <Link className="social-player-card" href={'/players/'+encodeURIComponent(player.handle)}>
-   <span className="social-avatar" aria-hidden="true">{player.handle.slice(0,2).toUpperCase()}</span>
+   <span className="country-player-badge"><CountryFlag country={player.country}/><span className="social-avatar" aria-hidden="true">{player.handle.slice(0,2).toUpperCase()}</span></span>
    <div><strong>{player.handle}</strong><small>Joined {new Date(player.joinedAt).toLocaleDateString()}</small><Presence online={player.online}/></div>
    <div className="social-card-rating"><small>Rapid</small><b>{player.ratings.find(r=>r.category==='rapid')?.elo??'—'}</b></div><span aria-hidden="true">›</span>
  </Link>;
@@ -51,7 +52,7 @@ export function PlayerDirectory({handle,against}:{handle?:string;against?:string
    if(!handle||mutation)return;setMutation(true);setError('');setNotice('');try{const list=await friendAction(token.current,handle,action);setRelation(list.find(f=>f.handle.toLowerCase()===handle.toLowerCase())?.relationship??null);setNotice(action==='request'?'Friend request sent.':action==='accept'?'Friend request accepted.':'Connection removed.');}catch(e){setError(e instanceof Error?e.message:'Could not update friend request.');}finally{setMutation(false);}
  }
  return <main className="account-shell social-shell"><SocialHeader/>
-   {handle?<><div className="social-breadcrumb"><Link href="/players">← All players</Link></div>{player&&<><section className="account-intro"><div><p className="orbit-eyebrow">PUBLIC PLAYER PROFILE</p><h1>{player.handle}</h1><p>Joined {new Date(player.joinedAt).toLocaleDateString()}</p><Presence online={player.online}/></div><span className="account-avatar">{player.handle.slice(0,2).toUpperCase()}</span></section><RatingTiles ratings={player.ratings}/>
+   {handle?<><div className="social-breadcrumb"><Link href="/players">← All players</Link></div>{player&&<><section className="account-intro"><div><p className="orbit-eyebrow">PUBLIC PLAYER PROFILE</p><h1><CountryFlag country={player.country}/>{player.handle}</h1><p>Joined {new Date(player.joinedAt).toLocaleDateString()}</p><Presence online={player.online}/></div><span className="account-avatar">{player.handle.slice(0,2).toUpperCase()}</span></section><RatingTiles ratings={player.ratings}/>
    <section className="account-panel social-friend-controls"><h2>Connect</h2>
    {player.self?<p>This is your profile. <Link href="/dashboard?tab=privacy">Manage privacy settings</Link>.</p>:!token.current?<p><Link href="/account">Sign in</Link> to connect with other players.</p>:relation==='friend'?<><p>You are friends. Friendly matches are timed, saved and do not change your Elo.</p><ChallengeForm token={token.current} handle={player.handle} onSent={()=>setNotice('Challenge sent. Open your dashboard to join when your friend accepts.')}/><button className="orbit-cta" disabled={mutation} onClick={()=>void act('remove')}>Remove friend</button></>:relation==='received'?<><button className="orbit-cta orbit-cta--primary" disabled={mutation} onClick={()=>void act('accept')}>Accept request</button><button className="orbit-cta" disabled={mutation} onClick={()=>void act('remove')}>Decline request</button></>:relation==='sent'?<button className="orbit-cta" disabled={mutation} onClick={()=>void act('remove')}>Cancel friend request</button>:<button className="orbit-cta orbit-cta--primary" disabled={mutation} onClick={()=>void act('request')}>Send friend request</button>}
    {notice&&<p role="status">{notice} <Link href="/dashboard">Open dashboard</Link></p>}</section>
