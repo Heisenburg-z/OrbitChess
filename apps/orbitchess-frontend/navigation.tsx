@@ -1,18 +1,9 @@
 import { useMemo, useSyncExternalStore } from 'react';
-const listeners = new Set<() => void>();
-const notify = () => listeners.forEach(fn => fn());
-window.addEventListener('popstate', notify);
-function subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
-const snapshot = () => location.pathname + location.search;
-export function useLocation() { return useSyncExternalStore(subscribe, snapshot); }
-function change(href: string, replace = false) {
-  const url = new URL(href, location.href);
-  if (url.origin !== location.origin) return;
-  if (url.pathname + url.search === snapshot()) return;
-  history[replace ? 'replaceState' : 'pushState']({}, '', url.pathname + url.search + url.hash);
-  notify();
-}
-const router = { push: (href: string) => change(href), replace: (href: string) => change(href, true), refresh: () => location.reload(), back: () => history.back() };
+import { createNavigationController } from './navigationController';
+const navigation=createNavigationController(window);
+export const registerNavigationGuard=navigation.registerGuard;
+export function useLocation() { return useSyncExternalStore(navigation.subscribe, navigation.getLocation); }
+const router = { push: (href: string) => navigation.change(href), replace: (href: string) => navigation.change(href, true), refresh: navigation.refresh, back: navigation.back };
 export function useRouter() { return router; }
 export function usePathname() { return useLocation().split('?')[0]; }
 export function useSearchParams() { const value = useLocation(); return useMemo(() => new URLSearchParams(value.split('?')[1] || ''), [value]); }

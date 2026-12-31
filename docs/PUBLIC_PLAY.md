@@ -198,3 +198,12 @@ hypothetical branch; Game review switches to the original move grading,
 evaluation graph and full-game stats. Analysis never runs in an active game
 and never modifies the stored match or Elo. Ranked player usernames open
 their profiles, with an active-game link opening a separate tab.
+
+
+### Study Room
+
+At /study, import PGN games, navigate the shared interactive chessboard, create
+alternate variations, and annotate individual positions. Completed public games
+can be copied to a local study; this never edits the original record. Studies
+stay in browser storage, and PGN export provides a portable backup. Standard
+chess only; no paid service, account or backend change. See [Study Room](STUDIES.md).

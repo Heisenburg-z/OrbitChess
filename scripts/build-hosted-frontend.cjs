@@ -49,6 +49,11 @@ async function main(){
   fs.copyFileSync(path.join(root,'LICENSE'),path.join(out,'LICENSE.txt'));
   fs.writeFileSync(path.join(out,'index.html'),'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="description" content="OrbitChess, the open-source DevOrbit Build chess community."><title>OrbitChess | Make your next move</title><link rel="icon" href="/orbitchess-icon.svg"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/app.css"></head><body><div id="root"></div><script defer src="/app.js"></script></body></html>');
   fs.writeFileSync(path.join(out,'opening-data.json'),JSON.stringify(require('./build-opening-data.cjs').buildOpeningData()));
+  // The PGN parser is a same-origin, on-demand worker rather than a lobby dependency.
+  await esbuild.build({entryPoints:[path.join(app,'public/studyImport.worker.ts')],bundle:true,platform:'browser',target:['es2020'],outfile:path.join(out,'study-import.worker.js'),minify:true});
+  const licenses=path.join(out,'licenses');fs.mkdirSync(licenses,{recursive:true});
+  fs.copyFileSync(path.join(root,'node_modules/@mliebelt/pgn-parser/LICENSE'),path.join(licenses,'pgn-parser.txt'));
+  fs.copyFileSync(path.join(root,'node_modules/@mliebelt/pgn-types/LICENSE'),path.join(licenses,'pgn-types.txt'));
   require('./copy-postgame-engine.cjs')(out);
   console.log('OrbitChess static frontend ready: dist/orbitchess-frontend');
 }
