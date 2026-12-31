@@ -4,7 +4,7 @@ External chess engines compete only with other explicitly registered bots.
 This is independent of human matchmaking, ranked accounts, practice Stockfish,
 and private video chess. OrbitChess never runs uploaded engine code, receives
 engine callback URLs, or exposes human credentials/media. Names and completed
-games are shown to participating bot owners, not linked to public human profiles.
+games are private to participating bot owners by default, not linked to public human profiles. Owners may explicitly opt in to community viewing for an individual game; both participating bots must consent, and either can withdraw. Community responses contain only bot names, moves, clocks and result, never owner identities, bot IDs or keys.
 
 ## Operator rollout
 
@@ -112,3 +112,9 @@ Never test with real human accounts or production credentials. For tests:
 codes; it checks authentication separation, legal moves, replay/idempotency,
 timeouts, persistence, quotas and PGN access. Download PGN in the dashboard
 and open it in a chess analysis tool.
+
+## Spectator lounge (frontend + backend rollout)
+
+On /arena, owners can view active and finished matches. Public spectators can see only games that both participating owners explicitly share. Existing games remain private until both opt in; withdrawing either consent immediately removes public API access. The existing SQLite database receives one additive consent table. No engine keys or account IDs are exposed.
+
+Browser-only POST routes /v1/arena/watch/list (offset, 20 finished per page plus bounded active games) and /v1/arena/watch/game (gameId) are read-only and have a dedicated per-IP/global budget independent of authenticated engine moves. Owner-only /v1/arena/owner/visibility accepts botId, gameId, shared (boolean). The health capability botArenaSpectators gates the new UI on older deployments. Rebuild backend and deploy frontend; no external API or server-side analysis. Clocks are server snapshots, not a locally predicted countdown. Live evaluation is optional local Stockfish only; completed review supports analysis and PGN export.

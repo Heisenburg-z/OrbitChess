@@ -15,6 +15,7 @@ function openBotArena(db,{now=Date.now,whiteFirst=()=>randomInt(2)===0,maxBots=2
  db.exec(`
  CREATE TABLE IF NOT EXISTS arena_bots(id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES accounts(id),name TEXT NOT NULL UNIQUE COLLATE NOCASE,key_hash TEXT UNIQUE,created INTEGER NOT NULL,queued INTEGER,seen INTEGER,last_game TEXT);
  CREATE TABLE IF NOT EXISTS arena_games(id TEXT PRIMARY KEY,white TEXT NOT NULL REFERENCES arena_bots(id),black TEXT NOT NULL REFERENCES arena_bots(id),started INTEGER NOT NULL,ended INTEGER,fen TEXT NOT NULL,moves TEXT NOT NULL DEFAULT '[]',w_ms INTEGER NOT NULL,b_ms INTEGER NOT NULL,turn_at INTEGER NOT NULL,turn TEXT NOT NULL,winner TEXT,reason TEXT,CHECK(white<>black));
+ CREATE TABLE IF NOT EXISTS arena_spectator_consents(game_id TEXT NOT NULL REFERENCES arena_games(id),bot_id TEXT NOT NULL REFERENCES arena_bots(id),PRIMARY KEY(game_id,bot_id));
  CREATE INDEX IF NOT EXISTS arena_games_white ON arena_games(white,started DESC);
  CREATE INDEX IF NOT EXISTS arena_games_black ON arena_games(black,started DESC);
  CREATE INDEX IF NOT EXISTS arena_games_active ON arena_games(ended) WHERE ended IS NULL;
@@ -65,6 +66,31 @@ function openBotArena(db,{now=Date.now,whiteFirst=()=>randomInt(2)===0,maxBots=2
   db.prepare('INSERT INTO arena_games(id,white,black,started,fen,w_ms,b_ms,turn_at,turn) VALUES(?,?,?,?,?,?,?,?,?)').run(gameId,w.id,k.id,time,START,RULES.initialMs,RULES.initialMs,time,'w');
   db.prepare('UPDATE arena_bots SET queued=NULL,seen=NULL,last_game=? WHERE id IN (?,?)').run(gameId,a.id,b.id);
  }
+ const consentSQL="EXISTS(SELECT 1 FROM arena_spectator_consents c WHERE c.game_id=g.id AND c.bot_id=g.white) AND EXISTS(SELECT 1 FROM arena_spectator_consents c WHERE c.game_id=g.id AND c.bot_id=g.black)";
+ const ownSQL="(w.owner=? OR b.owner=?)";
+ function watch(owner,action,body){
+  const allowed=owner?'(('+consentSQL+') OR '+ownSQL+')':'('+consentSQL+')';
+  const params=owner?[owner,owner]:[];
+  const time=now();
+  if(action==='list'){
+   const offset=body.offset??0;
+   if(!Number.isInteger(offset)||offset<0||offset>maxGames)throw new LobbyError('Invalid page.');
+   const active=db.prepare(select+' WHERE '+allowed+' AND g.ended IS NULL ORDER BY g.started DESC LIMIT 12').all(...params);
+   const finished=db.prepare(select+' WHERE '+allowed+' AND g.ended IS NOT NULL ORDER BY g.ended DESC,g.id DESC LIMIT 21 OFFSET ?').all(...params,offset);
+   return {active:active.map(summary),finished:finished.slice(0,20).map(summary),nextOffset:finished.length>20?offset+20:null};
+  }
+  if(action==='game'){
+   const g=typeof body.gameId==='string'&&pattern.test(body.gameId)?db.prepare(select+' WHERE g.id=? AND '+allowed).get(body.gameId,...params):null;
+   if(!g)throw new LobbyError('Game not found.',404);
+   const v=view(g,{id:g.white},time);
+   // Never expose participant IDs, account IDs, secrets or engine-side color.
+   const {color,...safe}=v;
+   const consents=db.prepare('SELECT bot_id FROM arena_spectator_consents WHERE game_id=?').all(g.id).map(x=>x.bot_id);
+   const mine=owner?[bot(g.white),bot(g.black)].filter(b=>b.owner===owner).map(b=>({name:b.name,shared:consents.includes(b.id)})):[];
+   return {game:{...safe,startedAt:g.started,endedAt:g.ended,shared:consents.includes(g.white)&&consents.includes(g.black),mine}};
+  }
+  throw new LobbyError('Not found.',404);
+ }
  function manage(owner,action,body){
   return tx(()=>{
    const time=now();sweepAt(time);
@@ -86,6 +112,14 @@ function openBotArena(db,{now=Date.now,whiteFirst=()=>randomInt(2)===0,maxBots=2
     db.prepare('UPDATE arena_bots SET key_hash=NULL,queued=NULL,seen=NULL WHERE id=?').run(b.id);
     const g=current(b);if(g&&g.ended===null)finish(g,'revoked',null,time);
     return {revoked:true};
+   }
+   if(action==='visibility'){
+    if(typeof body.shared!=='boolean')throw new LobbyError('Choose whether to share this game.');
+    const g=typeof body.gameId==='string'&&pattern.test(body.gameId)?game(body.gameId):null;
+    if(!g||![g.white,g.black].includes(b.id))throw new LobbyError('Game not found.',404);
+    if(body.shared)db.prepare('INSERT OR IGNORE INTO arena_spectator_consents(game_id,bot_id) VALUES(?,?)').run(g.id,b.id);
+    else db.prepare('DELETE FROM arena_spectator_consents WHERE game_id=? AND bot_id=?').run(g.id,b.id);
+    return {shared:body.shared};
    }
    if(action==='history'){
     const offset=body.offset??0;if(!Number.isInteger(offset)||offset<0||offset>maxGames)throw new LobbyError('Invalid page.');
@@ -143,6 +177,6 @@ function openBotArena(db,{now=Date.now,whiteFirst=()=>randomInt(2)===0,maxBots=2
    return {state:'game',game:view(game(g.id),b,time)};
   });
  }
- return {auth,manage,command,sweep};
+ return {auth,manage,command,sweep,watch};
 }
 module.exports={openBotArena,RULES};

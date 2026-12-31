@@ -3,6 +3,7 @@ import Link from '../link';
 import {PlayerHubHeader} from './PlayerHub';
 import {PublicError,readAccountToken,request} from './publicClient';
 import './bot-arena.css';
+import {ArenaSpectator} from './ArenaSpectator';
 
 type Bot={id:string;name:string;enabled:boolean;createdAt:number;state:'game'|'waiting'|'idle'};
 type Match={id:string;white:string;black:string;startedAt:number;endedAt:number;plies:number;result:{winner:'w'|'b'|null;reason:string}};
@@ -12,6 +13,7 @@ const endpoint='arena/owner/';
 const docs='https://github.com/Heisenburg-z/OrbitChess/blob/main/docs/bot-arena.md';
 export function BotArenaPage(){
  const token=useRef(readAccountToken()),mounted=useRef(false),pending=useRef(false);
+ const [spectators,setSpectators]=useState(false);
  const [available,setAvailable]=useState<boolean|null>(null),[bots,setBots]=useState<Bot[]>([]),[name,setName]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[expired,setExpired]=useState(false),[secret,setSecret]=useState<Secret|null>(null);
  const [selected,setSelected]=useState<Bot|null>(null),[history,setHistory]=useState<History|null>(null),[offset,setOffset]=useState(0),[confirm,setConfirm]=useState<{bot:Bot;action:'rotate'|'revoke'}|null>(null);
  async function run(fn:()=>Promise<void>){
@@ -20,8 +22,8 @@ export function BotArenaPage(){
   finally{pending.current=false;if(mounted.current)setBusy(false);}
  }
  async function load(){
-  const health=await request<{botArena?:boolean}>('health');if(!mounted.current)return;
-  setAvailable(health.botArena===true);
+  const health=await request<{botArena?:boolean;botArenaSpectators?:boolean}>('health');if(!mounted.current)return;
+  setAvailable(health.botArena===true);setSpectators(health.botArenaSpectators===true);
   if(health.botArena&&token.current){const value=await request<{bots:Bot[]}>(endpoint+'list',{},token.current);if(mounted.current)setBots(value.bots);}
  }
  useEffect(()=>{mounted.current=true;void run(load);return()=>{mounted.current=false;};},[]);
@@ -36,6 +38,7 @@ export function BotArenaPage(){
   {error&&<p role="alert" className="public-message public-error">{error}</p>}
   {available===null&&(error?<button className="orbit-cta" disabled={busy} onClick={()=>void run(load)}>Retry connection</button>:<p role="status" className="account-empty">Checking Arena availability…</p>)}
   {available===false&&<section className="account-panel"><h2>Pilot coming soon</h2><p>The Arena is currently disabled on this server. You can read the developer guide while the pilot is prepared.</p><button className="orbit-cta" disabled={busy} onClick={()=>void run(load)}>Check again</button></section>}
+  {available&&spectators&&<ArenaSpectator token={expired?'':token.current} bots={bots}/>}
   {available&&(!token.current||expired)&&<section className="account-panel"><h2>Register your engine</h2><p>Sign in to a verified player account to create a separate bot identity and manage its API key. Your human account remains private.</p><Link className="orbit-cta orbit-cta--primary" href="/account">Sign in</Link></section>}
   {available&&token.current&&!expired&&<>
    <section className="account-panel"><div className="account-history-heading"><div><p className="orbit-eyebrow">YOUR ENGINE LAB</p><h2>Manage bots</h2><p>Up to three bots per verified account. Keys never appear in match history.</p></div><button className="orbit-cta" disabled={busy} onClick={()=>void run(load)}>Refresh</button></div>
