@@ -154,3 +154,30 @@ test('recapture intent supports white/black pawn captures but not pawn pushes, k
  const possible=new Chess('4k3/8/8/8/R1r1N3/8/8/4K3 b - - 0 1');
  assert.equal(isRecaptureTarget(possible,'a4','e4'),true);
 });
+
+const {gameResult,savedRating}=require('../apps/orbitchess-frontend/public/gameResultModel.ts');
+const {cueForSan,nextChessCues}=require('../apps/orbitchess-frontend/public/chessSoundModel.ts');
+test('result presentation distinguishes victory, defeat, draw and aborted games',()=>{
+ const base=inputGame(['e4','e5'],{result:{winner:'w',reason:'timeout'}});
+ assert.deepEqual(gameResult(base),{tone:'win',heading:'Victory!',reason:'Time expired',score:'1 – 0'});
+ assert.equal(gameResult({...base,color:'b'}).tone,'loss');
+ assert.equal(gameResult({...base,result:{winner:null,reason:'agreement'}}).tone,'draw');
+ assert.equal(gameResult({...base,result:{winner:null,reason:'not-ready'}}).tone,'neutral');
+ assert.equal(gameResult({...base,result:{winner:null,reason:'disconnected'}}).tone,'neutral');
+});
+test('rating chip uses persisted game-specific changes and rejects missing or inconsistent data',()=>{
+ const record={id:'test-game',status:'rated',ratingBefore:1200,ratingAfter:1216,ratingChange:16};
+ assert.deepEqual(savedRating('test-game',record),{before:1200,after:1216,change:16});
+ assert.deepEqual(savedRating('test-game',{...record,ratingAfter:1184,ratingChange:-16}),{before:1200,after:1184,change:-16});
+ assert.deepEqual(savedRating('test-game',{...record,ratingAfter:1200,ratingChange:0}),{before:1200,after:1200,change:0});
+ for(const invalid of [null,{...record,id:'other'},{...record,status:'unrated'},{...record,ratingBefore:null},{...record,ratingChange:1}])assert.equal(savedRating('test-game',invalid),null);
+});
+test('move sounds distinguish captures, check and mate and never replay old moves on polls or reconnects',()=>{
+ assert.deepEqual(['e4','exd5','Qxf7+','Qh4#'].map(cueForSan),['move','capture','check','checkmate']);
+ let s=nextChessCues(null,'one',['e4'],true);assert.deepEqual(s.cues,[]);
+ s=nextChessCues(s.cursor,'one',['e4','d5','exd5'],true);assert.deepEqual(s.cues,['move','capture']);
+ s=nextChessCues(s.cursor,'one',['e4','d5','exd5'],true);assert.deepEqual(s.cues,[]);
+ s=nextChessCues(s.cursor,'two',['e4','e5'],true);assert.deepEqual(s.cues,[]);
+ s=nextChessCues(s.cursor,'two',['e4','e5','Nc3','Nc6','Nf3','Nf6'],true);assert.deepEqual(s.cues,['move','move']);
+ assert.deepEqual(nextChessCues(s.cursor,'two',['e4','e5','Nc3','Nc6','Nf3','Nf6','Qe2'],false).cues,[]);
+});

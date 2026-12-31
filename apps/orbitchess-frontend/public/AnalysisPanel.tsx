@@ -22,7 +22,8 @@ export function EvaluationBar({evaluation,flipped}:{evaluation?:Evaluation;flipp
  const white=evaluation?expectedWhite(evaluation)*100:50;
  return <div className={'evaluation-bar '+(flipped?'flipped':'')} role="meter" aria-label={evaluation?'White estimated advantage: '+formatEval(evaluation):'Position evaluation not yet analyzed'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={white} title={evaluation?formatEval(evaluation):'Not analyzed'}><div className="evaluation-white" style={{height:white+'%'}}/><span className={'evaluation-label '+(white>50?'light':'')}>{evaluation?evaluation.kind==='mate'?(evaluation.depth===0?'M':'M'+Math.abs(evaluation.score)):formatEval(evaluation):'—'}</span></div>;
 }
-export function AnalysisPanel({game,ply,onPly,data,onData,book}:{game:Game;ply:number;onPly:(next:number)=>void;data:ReviewData;onData:(next:ReviewData)=>void;book?:OpeningBookAnalysis}){
+export function AnalysisPanel({game,ply,onPly,data,onData,book,autoStart=false}:{game:Game;ply:number;onPly:(next:number)=>void;data:ReviewData;onData:(next:ReviewData)=>void;book?:OpeningBookAnalysis;autoStart?:boolean}){
+ const autoStarted=useRef('');
  const [status,setStatus]=useState<'idle'|'loading'|'analyzing'|'done'|'error'>('idle'),[error,setError]=useState(''),[progress,setProgress]=useState('');
  const workerRef=useRef<Worker|null>(null),timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),generation=useRef(0);
  const chess=useMemo(()=>replay(game.moves,ply),[game.moves,ply]);
@@ -82,6 +83,7 @@ export function AnalysisPanel({game,ply,onPly,data,onData,book}:{game:Game;ply:n
      worker.postMessage('uci');
    }catch{finish('Stockfish is unavailable in this browser. PGN export still works.');}
  }
+ useEffect(()=>{if(autoStart&&game.result&&autoStarted.current!==game.id&&Object.keys(data.evaluations).length<game.moves.length+1){autoStarted.current=game.id;analyze(true);}},[autoStart,game.id,game.result]);
  if(!game.result)return null;
  const evaluation=data.evaluations[ply],grade=data.grades[ply],total=game.moves.length+1,done=Object.keys(data.evaluations).length;
  const estimates=estimateGame(game.moves.length,data.evaluations);

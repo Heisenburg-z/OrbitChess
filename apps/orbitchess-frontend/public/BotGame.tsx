@@ -6,6 +6,7 @@ import {PRACTICE_BOTS as LEVELS} from './practiceBots';
 import {PracticeBotAvatar} from './PracticeBotAvatar';
 import {BookMoveBadge,OpeningBookSummary,useOpeningBook} from './OpeningBookSummary';
 import './practice-bots.css';
+import {ChessSoundToggle,useChessSounds} from './ChessSounds';
 
 const EMPTY_MOVES:string[]=[];
 type Color = 'w'|'b';
@@ -27,6 +28,7 @@ export function BotGame({initialMoves=EMPTY_MOVES,back='/'}:{initialMoves?:strin
   const [error,setError]=useState(''),[retry,setRetry]=useState(0);
   const sequence=useRef(0),drag=useRef<Square|null>(null),current=useRef<Game|null>(null);
   const chess=useMemo(()=>replay(game?.moves??[]),[game?.moves]);
+  const sound=useChessSounds(game?String(game.id):null,game?.moves??EMPTY_MOVES);
   const book=useOpeningBook(game?.moves??EMPTY_MOVES,undefined,!!game);
   const displayedBook=!!game&&book.bookPlies.has(game.moves.length);
   const ended=!!game&&(game.resigned||chess.isGameOver());
@@ -147,7 +149,7 @@ export function BotGame({initialMoves=EMPTY_MOVES,back='/'}:{initialMoves?:strin
           <div className="public-actions">
             {!ended&&<button className="orbit-cta public-resign" onClick={()=>{const snapshot=current.current;if(snapshot)replace({...snapshot,resigned:true});}}>Resign</button>}
             <button className="orbit-cta" onClick={()=>start(game.level,game.color)}>Restart</button>
-            <button className="orbit-cta" onClick={download}>Download PGN</button>
+            <button className="orbit-cta" onClick={download}>Download PGN</button><ChessSoundToggle {...sound}/>
           </div>
         </section>
         <aside className="public-game-info"><div className="bot-active-profile" style={{'--bot-accent':opponent.color,'--bot-bg':opponent.bg} as React.CSSProperties}><PracticeBotAvatar bot={opponent}/><div><small>{opponent.label.toUpperCase()} · STOCKFISH</small><strong>{opponent.name}</strong><p>{opponent.title}</p></div></div><div className="orbit-eyebrow">LOCAL · UNRATED</div><h1 aria-live="polite">{resultLabel|| (humanTurn?'Your move':status==='error'?'Engine unavailable':status==='loading'?'Loading Stockfish…':opponent.name+' is thinking…')}</h1>
