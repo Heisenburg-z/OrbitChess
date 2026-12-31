@@ -210,3 +210,52 @@ test('anonymous Arena throttling cannot starve authenticated status or moves, ev
   for(const key of [bogus,a.token,undefined])assert.equal((await req('move',{key,body:{gameId:g.id,revision:4,uci:'d2d4'}})).status,429);
  }finally{agent.destroy();if(server.listening)await new Promise(r=>server.close(r));s.close();}
 });
+test('spectator reads protected by per-game consent, only bot data, current and finished snapshots',()=>{
+ const {db,arena,a,b,cmd,start,advance}=fixture();try{
+  const g=start();
+  assert.equal(arena.watch(null,'list',{}).active.length,0);
+  assert.throws(()=>arena.watch('c','game',{gameId:g.id}),/not found/);
+  assert.equal(arena.watch('a','list',{}).active[0].id,g.id);
+  const own=arena.watch('a','game',{gameId:g.id}).game;
+  assert.equal(own.revision,0);assert.deepEqual(own.mine,[{name:'WhiteBot',shared:false}]);assert.equal(own.shared,false);
+  assert.throws(()=>arena.manage('c','visibility',{botId:a.id,gameId:g.id,shared:true}),/not found/);
+  arena.manage('a','visibility',{botId:a.id,gameId:g.id,shared:true});
+  assert.throws(()=>arena.watch(null,'game',{gameId:g.id}),/not found/);
+  arena.manage('b','visibility',{botId:b.id,gameId:g.id,shared:true});
+  const pub=arena.watch(null,'game',{gameId:g.id}).game;
+  assert.equal(pub.shared,true);assert.deepEqual(pub.mine,[]);
+  for(const k of ['color','owner','botId','key','key_hash']) assert.ok(!(k in pub));
+  assert.ok(!JSON.stringify(pub).includes(a.id));assert.ok(!JSON.stringify(pub).includes(a.key));
+  advance(1000);assert.equal(arena.watch(null,'game',{gameId:g.id}).game.clock.moveRemainingMs,14000);
+  for(const [i,uci] of ['f2f3','e7e5','g2g4','d8h4'].entries())cmd(i%2?b:a,'move',{gameId:g.id,revision:i,uci});
+  const finished=arena.watch(null,'game',{gameId:g.id}).game;
+  assert.deepEqual(finished.result,{winner:'b',reason:'checkmate'});assert.equal(finished.revision,4);assert.equal(finished.moves[3],'Qh4#');
+  assert.equal(arena.watch(null,'list',{}).finished[0].id,g.id);
+  assert.equal(arena.watch('a','list',{scope:'mine'}).finished[0].id,g.id);
+  assert.equal(arena.watch('c','list',{scope:'mine'}).finished.length,0);
+  assert.throws(()=>arena.watch(null,'list',{scope:'mine'}),/Sign in/);
+  arena.manage('a','visibility',{botId:a.id,gameId:g.id,shared:false});
+  assert.throws(()=>arena.watch(null,'game',{gameId:g.id}),/not found/);
+  assert.equal(arena.watch('b','game',{gameId:g.id}).game.shared,false);
+  assert.throws(()=>arena.watch(null,'list',{offset:-1}),/Invalid page/);
+ }finally{db.close();}
+});
+test('spectator throttling independent of legitimate moves, origin and credentials respected',async()=>{
+ const codes=new Map(),s=openAccounts(':memory:',{botArenaEnabled:true,sendVerificationMail:async(email,code)=>codes.set(email,code)});
+ const origin='http://127.0.0.1:4300',server=makeServer({origin,accounts:s});
+ async function owner(handle){const email=handle+'@example.invalid',r=await s.register({handle,email,password:'synthetic-pass-123'});return s.verify(s.authenticatePending(r.pendingToken),{code:codes.get(email)}).token;}
+ await new Promise(r=>server.listen(4290,'127.0.0.1',r));
+ async function call(path,token,body={},browser=true){const r=await fetch('http://127.0.0.1:4290/v1/arena/'+path,{method:'POST',headers:{'Content-Type':'application/json',Connection:'close',...(browser?{Origin:origin}:{}),...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});return [r.status,await r.json()];}
+ try{
+  const a=await owner('spectator_a'),b=await owner('spectator_b'),[,aa]=await call('owner/register',a,{name:'WatchWhite'}),[,bb]=await call('owner/register',b,{name:'WatchBlack'});
+  await call('engine/join',aa.key,{afterGameId:null},false);const [,joined]=await call('engine/join',bb.key,{afterGameId:null},false),g=joined.game,w=g.color==='w'?bb:aa;
+  assert.equal((await call('watch/game',null,{gameId:g.id}))[0],404);
+  assert.equal((await call('watch/game',a,{gameId:g.id}))[0],200);
+  assert.equal((await call('watch/list',aa.key))[0],401);
+  assert.equal((await call('watch/list',null,{},false))[0],403);
+  let status;for(let i=0;i<151;i++)[status]=await call('watch/list',null);
+  assert.equal(status,429);
+  assert.equal((await call('engine/status',w.key,{},false))[0],200);
+  assert.equal((await call('engine/move',w.key,{gameId:g.id,revision:0,uci:'e2e4'},false))[0],200);
+ }finally{await new Promise(r=>server.close(r));s.close();}
+});

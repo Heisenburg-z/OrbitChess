@@ -6,7 +6,8 @@ const prodOrigin='https://chess.devorbit.co.za';
 const prodHost='chess-api.devorbit.co.za';
 const routes=new Set(['/v1/health','/v1/session','/v1/status','/v1/join','/v1/cancel','/v1/move','/v1/resign','/v1/ready','/v1/draw','/v1/premove','/v1/account/register','/v1/account/login','/v1/account/logout','/v1/account/profile','/v1/account/history','/v1/account/game','/v1/account/verify','/v1/account/resend','/v1/chat','/v1/account/unblock','/v1/account/reset-request','/v1/account/reset-password','/v1/account/google-start','/v1/account/google-finish','/v1/players/search','/v1/players/leaderboard','/v1/players/head-to-head','/v1/players/profile','/v1/players/game','/v1/social/dashboard','/v1/social/privacy','/v1/social/friend','/v1/social/challenge']);
 const videoRoutes=new Set(['capability','join','status','cancel','leave','ready','move','draw','premove','resign','signal','chat'].map(a=>'/v1/video/'+a));
-const botOwnerRoutes=new Set(['list','register','rotate','revoke','history','pgn'].map(action=>'/v1/arena/owner/'+action));
+const botOwnerRoutes=new Set(['list','register','rotate','revoke','history','pgn','visibility'].map(action=>'/v1/arena/owner/'+action));
+const botWatchRoutes=new Set(['list','game'].map(action=>'/v1/arena/watch/'+action));
 const botEngineRoutes=new Set(['status','join','cancel','move'].map(action=>'/v1/arena/engine/'+action));
 function limiter(windowMs,limit,maxKeys=2048,now=Date.now){
   const map=new Map();
@@ -29,6 +30,7 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
   // Credential lookup is deliberately before admission to any shared Arena
   // bucket. Exhausting the anonymous or non-game budget must not forfeit a
   // legitimate bot's timed game. Every lane has its own bounded rate map.
+  const arenaWatchIpRate=limiter(60_000,150,2048,now),arenaWatchGlobalRate=limiter(60_000,3000,1,now);
   const arenaAnonymousIpRate=limiter(60_000,360,2048,now),arenaAnonymousGlobalRate=limiter(60_000,3000,1,now);
   const arenaPreflightIpRate=limiter(60_000,420,2048,now),arenaPreflightGlobalRate=limiter(60_000,3000,1,now);
   const arenaControlIpRate=limiter(60_000,360,2048,now),arenaControlGlobalRate=limiter(60_000,3000,1,now);
@@ -70,21 +72,21 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
     const ip=ipOf(req,host);
     if(!ip){json(res,403,{error:'Unknown ingress.'},allow);return;}
     const route=req.url;
-    if(!routes.has(route)&&!botOwnerRoutes.has(route)&&!botEngineRoutes.has(route)&&!videoRoutes.has(route)){json(res,404,{error:'Not found.'},allow);return;}
+    if(!routes.has(route)&&!botOwnerRoutes.has(route)&&!botEngineRoutes.has(route)&&!botWatchRoutes.has(route)&&!videoRoutes.has(route)){json(res,404,{error:'Not found.'},allow);return;}
     // Local no-Origin health is for the operator's loopback curl only.
     const health=route==='/v1/health'&&req.method==='GET';
     const localHealth=health&&!req.headers.origin&&host!==prodHost;
-    const engine=botEngineRoutes.has(route),arenaRoute=engine||botOwnerRoutes.has(route);
+    const watch=botWatchRoutes.has(route),engine=botEngineRoutes.has(route),arenaRoute=engine||botOwnerRoutes.has(route);
     // Only machine endpoints accept no Origin. Human endpoints retain the exact
     // existing origin restriction. Engine keys cannot be used as human tokens.
     if(engine&&req.headers.origin!==undefined){json(res,403,{error:'Use a server-side bot client.'});return;}
     if(!allow&&!localHealth&&!engine){json(res,403,{error:'This website is not allowed.'});return;}
     // Arena POST admission occurs after authentication below. OPTIONS and
     // incorrect methods cannot borrow any authenticated or human capacity.
-    const withinRate=arenaRoute?(req.method==='POST'||(req.method==='OPTIONS'&&!engine?arenaPreflightIpRate(ip)&&arenaPreflightGlobalRate('preflight'):arenaAnonymousAllowed(ip))):videoRoutes.has(route)?videoIpRate(ip):(req.method==='OPTIONS'?preflightRate:ipRate)(ip);
+    const withinRate=watch?arenaWatchIpRate(ip)&&arenaWatchGlobalRate('watch'):arenaRoute?(req.method==='POST'||(req.method==='OPTIONS'&&!engine?arenaPreflightIpRate(ip)&&arenaPreflightGlobalRate('preflight'):arenaAnonymousAllowed(ip))):videoRoutes.has(route)?videoIpRate(ip):(req.method==='OPTIONS'?preflightRate:ipRate)(ip);
     if(!withinRate){json(res,429,{error:'Too many requests. Try again shortly.'},allow);return;}
     if(req.method==='OPTIONS'&&!engine){res.writeHead(204,cors);res.end();return;}
-    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true,gameIdRequired:true,accounts:!!accounts,ranked:!!accounts,social:false,videoPilot:!!videoPilot,rankedChat:!!accounts?.safety,playerDirectory:!!accounts?.social,leaderboards:!!accounts?.social,headToHead:!!accounts?.social,botArena:!!accounts?.botArena,playerFriends:!!accounts?.social,emailVerification:true,mailConfigured:!!accounts?.mailConfigured,passwordRecovery:!!accounts?.authSecurity?.passwordRecovery,emailLogin:!!accounts,signupPublicProfiles:!!accounts,googleSignIn:!!accounts?.authSecurity?.googleConfigured},allow);return;}
+    if(health){json(res,200,{publicPlay:true,version:1,formats:Object.keys(FORMATS).filter(f=>f!=='untimed'),draw:true,premove:true,premoveRaceSafe:true,gameIdRequired:true,accounts:!!accounts,ranked:!!accounts,social:false,videoPilot:!!videoPilot,rankedChat:!!accounts?.safety,playerDirectory:!!accounts?.social,leaderboards:!!accounts?.social,headToHead:!!accounts?.social,botArena:!!accounts?.botArena,botArenaSpectators:!!accounts?.botArena?.watch,playerFriends:!!accounts?.social,emailVerification:true,mailConfigured:!!accounts?.mailConfigured,passwordRecovery:!!accounts?.authSecurity?.passwordRecovery,emailLogin:!!accounts,signupPublicProfiles:!!accounts,googleSignIn:!!accounts?.authSecurity?.googleConfigured},allow);return;}
     if(req.method!=='POST'){json(res,405,{error:'Method not allowed.'},allow);return;}
     try{
       if(route==='/v1/health')throw new LobbyError('Method not allowed.',405);
@@ -103,6 +105,15 @@ function makeServer({origin=prodOrigin,edge='local',accounts=null,lobby=createLo
         const body=await parse(req,action==='signal'?20000:1024);
         if(accounts.authenticate(token)!==accountId)throw new LobbyError('Sign in again.',401);
         json(res,200,videoPilot.command(accountId,token,action,body),allow);return;
+      }
+      if(watch){
+        if(!accounts?.botArena)throw new LobbyError('Bot Arena pilot is not enabled.',503);
+        const identity=token?accounts.authenticate(token):null;
+        if(token&&!identity)throw new LobbyError('Sign in again.',401);
+        const body=await parse(req,1024);
+        if(token&&accounts.authenticate(token)!==identity)throw new LobbyError('Credential expired.',401);
+        res.setHeader('Cache-Control','no-store');
+        json(res,200,accounts.botArena.watch(identity,route.split('/').pop(),body),allow);return;
       }
       if(arenaRoute){
         const arena=accounts?.botArena;

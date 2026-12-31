@@ -2,7 +2,8 @@ import {Chess} from 'chess.js';
 import type {Color} from './publicClient';
 
 export type OpeningLine={id:string;eco:string;name:string;moves:string[];fen:string};
-export type OpeningData={source:string;lines:OpeningLine[]};
+export type OpeningBookEntry=[string,string[]];
+export type OpeningData={source:string;lines:OpeningLine[];book?:OpeningBookEntry[]};
 export type RepertoireEntry={id:string;name:string;eco?:string;color:Color;moves:string[];completed:number;perfect:number;lastPracticed?:number};
 export const MAX_OPENING_PLIES=48;
 export const MAX_REPERTOIRE=64;

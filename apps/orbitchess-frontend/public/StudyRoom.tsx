@@ -2,6 +2,8 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {registerNavigationGuard,useRouter,useSearchParams} from '../navigation';
 import {PlayerHubHeader} from './PlayerHub';
 import {OpeningBoard} from './OpeningBoard';
+import {BookMoveBadge,OpeningBookSummary,useOpeningBook} from './OpeningBookSummary';
+import {markStudyBookNodes} from './openingBookModel';
 import {boardAt,childrenByParent,pathTo,moveLabel,endOfLine,newStudy,addStudyMove,setStudyNote,renameStudy,readLibrary,serializeLibrary,exportStudy,uniqueStudyId,nagSymbols,STUDY_STORAGE_KEY,MAX_STUDIES,MAX_NODES,MAX_DEPTH,MAX_NOTE,MAX_IMPORT_CHARS,type Study} from './studyModel';
 import type {Color} from './publicClient';
 import {applyStudyMutation,readSavedLibrary,sameStudy,writeSavedStudyMutation,type StudyMutation} from './studyStorage';
@@ -37,6 +39,9 @@ export function StudyRoom(){
  const study=library.find(s=>s.id===id);
  const current=study?Math.min(position,study.nodes.length-1):0,node=study?.nodes[current];
  const path=useMemo(()=>study?pathTo(study,current):[],[study,current]),moves=useMemo(()=>study?path.map(i=>study.nodes[i].san):[],[study,path]);
+ const book=useOpeningBook(moves,study?.fen,!!study);
+ const bookStructure=study?.nodes.map(node=>node.parent+':'+node.san).join('|');
+ const bookNodes=useMemo(()=>study?markStudyBookNodes(study.nodes,study.fen,book.library?.bookIndex??null):new Set<number>(),[bookStructure,study?.fen,book.library?.bookIndex]);
  const board=useMemo(()=>study?boardAt(study,current):null,[study,current]),by=useMemo(()=>study?childrenByParent(study):{},[study]),rows=useMemo(()=>study?treeRows(study):[],[study]);
  const next=by[current]??[],parent=current>0?node!.parent:0;
  function stopImport(){importGeneration.current++;workerRef.current?.terminate();workerRef.current=null;if(timer.current)clearTimeout(timer.current);}
@@ -157,14 +162,15 @@ export function StudyRoom(){
   {study&&board&&node?<div className="study-workspace">
    <section className="account-panel study-board-panel" id="study-board-panel" aria-label="Study chess board">
     <div className="study-panel-head"><div><p className="orbit-eyebrow">POSITION {path.length} · {board.turn()==='w'?'WHITE':'BLACK'} TO MOVE</p><h2>{study.title}</h2><p>{study.tags.Event&&study.tags.Event!=='?'?study.tags.Event+' · ':''}Result: {study.tags.Result==='*'?'Unfinished / study':study.tags.Result}</p></div><button className="orbit-cta" onClick={()=>setColor(c=>c==='w'?'b':'w')}>Flip board</button></div>
-    <OpeningBoard key={study.id} moves={moves} initialFen={study.fen} boardLabel="Study chessboard" color={color} onMove={makeMove} analysisMode disabled={study.nodes.length>=MAX_NODES||path.length>=MAX_DEPTH}/>
+    <OpeningBoard key={study.id} moves={moves} initialFen={study.fen} boardLabel="Study chessboard" color={color} onMove={makeMove} analysisMode bookMove={bookNodes.has(current)} disabled={study.nodes.length>=MAX_NODES||path.length>=MAX_DEPTH}/>
+    <OpeningBookSummary moves={moves} initialFen={study.fen} analysis={book}/>
     <div className="opening-nav study-nav"><button className="orbit-cta" aria-label="First position" disabled={!current} onClick={()=>setPosition(0)}>|‹</button><button className="orbit-cta" aria-label="Previous move" disabled={!current} onClick={()=>setPosition(parent)}>‹</button><span>{current?moveLabel(study,current):'Start position'}</span><button className="orbit-cta" aria-label="Next move" disabled={!next.length} onClick={()=>setPosition(next[0])}>›</button><button className="orbit-cta" aria-label="End of this line" disabled={!next.length} onClick={()=>setPosition(endOfLine(study,current))}>›|</button></div>
     {board.isCheckmate()?<p className="opening-notice">Checkmate.</p>:board.isStalemate()?<p className="opening-notice">Stalemate.</p>:<small>Tap a piece and a legal square to make a move. Play an alternative at any position to add a new branch without deleting the original move.</small>}
-    <a className="orbit-cta study-mobile-jump" href="#study-notebook-panel">Move tree and notes ↓</a><div className="study-branch"><h3>From this position</h3>{next.length?<div className="study-actions">{next.map((child,i)=><button className="orbit-cta" key={child} onClick={()=>setPosition(child)}>{moveLabel(study,child)} {i===0?<small>Main</small>:<small>Variation {i}</small>}</button>)}</div>:<p>No next move yet. Play a move on the board to continue.</p>}</div>
+    <a className="orbit-cta study-mobile-jump" href="#study-notebook-panel">Move tree and notes ↓</a><div className="study-branch"><h3>From this position</h3>{next.length?<div className="study-actions">{next.map((child,i)=><button className="orbit-cta" key={child} onClick={()=>setPosition(child)}>{moveLabel(study,child)} {bookNodes.has(child)&&<BookMoveBadge/>}{i===0?<small>Main</small>:<small>Variation {i}</small>}</button>)}</div>:<p>No next move yet. Play a move on the board to continue.</p>}</div>
    </section>
    <section className="account-panel study-notebook" id="study-notebook-panel"><a className="orbit-cta study-mobile-jump" href="#study-board-panel">Back to board ↑</a>
     <div className="study-panel-head"><div><p className="orbit-eyebrow">MOVE TREE · {study.nodes.length-1} MOVES</p><h2>Variations</h2><p>Choose any move to revisit its position.</p></div><button className="orbit-cta" onClick={()=>setPosition(0)}>Start</button></div>
-    <div className="study-tree" aria-label="Study move tree">{rows.length?rows.map(row=><button type="button" key={row.id} className={'study-tree-move '+(row.level?'branch':'')} style={{paddingLeft:(.55+Math.min(row.level,4)*.7)+'rem'}} aria-current={current===row.id?'step':undefined} onClick={()=>setPosition(row.id)}><span>{row.level?'↳ ':''}{moveLabel(study,row.id)} <strong>{fmtNag(study.nodes[row.id].nags)}</strong></span>{study.nodes[row.id].note&&<small title="Annotated position">✎ Note</small>}</button>):<p>No moves yet.</p>}</div>
+    <div className="study-tree" aria-label="Study move tree">{rows.length?rows.map(row=><button type="button" key={row.id} className={'study-tree-move '+(row.level?'branch':'')} style={{paddingLeft:(.55+Math.min(row.level,4)*.7)+'rem'}} aria-current={current===row.id?'step':undefined} onClick={()=>setPosition(row.id)}><span className="book-move-list">{row.level?'↳ ':''}{moveLabel(study,row.id)} <strong>{fmtNag(study.nodes[row.id].nags)}</strong>{bookNodes.has(row.id)&&<BookMoveBadge/>}</span>{study.nodes[row.id].note&&<small title="Annotated position">✎ Note</small>}</button>):<p>No moves yet.</p>}</div>
     <section className="study-annotation" aria-label="Position annotation"><h2>Notes · {current?moveLabel(study,current):'Start position'}</h2><label htmlFor="study-note">Position annotation ({storageError?'local draft':'autosaved'})</label><textarea key={study.id+':'+current} id="study-note" rows={5} maxLength={MAX_NOTE} value={node.note} placeholder="What is the idea here? Add a reminder, plan, or analysis." onChange={e=>saveAnnotation(e.target.value,node.nags)}/>
      {current!==0&&<><label>Move assessment</label><div className="study-nags" role="group" aria-label="Move assessment">{['$1','$2','$3','$4','$5','$6'].map(nag=><button key={nag} type="button" className="orbit-cta" aria-pressed={node.nags.includes(nag)} aria-label={'Annotation '+nagSymbols[nag]} onClick={()=>saveAnnotation(node.note,node.nags.includes(nag)?node.nags.filter(n=>n!==nag):[...node.nags.filter(n=>!['$1','$2','$3','$4','$5','$6'].includes(n)),nag])}>{nagSymbols[nag]}</button>)}</div></>}
     </section>
