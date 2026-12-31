@@ -21,8 +21,8 @@ function openSocial(db,{now=Date.now,safety,profile,history,game}){
   `);
   const active=new Map(),challenges=new Map(),recent=new Map();
   const privacy=id=>{const r=db.prepare('SELECT profile,history,presence FROM player_privacy WHERE account_id=?').get(id);return {profile:!!r?.profile,history:!!r?.history,presence:!!r?.presence};};
-  const publicPlayer=(id)=>db.prepare('SELECT id,handle,created,country FROM accounts WHERE id=? AND verified_at IS NOT NULL').get(id);
-  const lookup=(handle)=>typeof handle==='string'&&HANDLE.test(handle)?db.prepare('SELECT id,handle,created,country FROM accounts WHERE handle=? AND verified_at IS NOT NULL').get(handle):null;
+  const publicPlayer=(id)=>db.prepare('SELECT id,handle,created,country,avatar FROM accounts WHERE id=? AND verified_at IS NOT NULL').get(id);
+  const lookup=(handle)=>typeof handle==='string'&&HANDLE.test(handle)?db.prepare('SELECT id,handle,created,country,avatar FROM accounts WHERE handle=? AND verified_at IS NOT NULL').get(handle):null;
   const compatible=(a,b)=>!a||a===b||!safety.incompatible(a,b);
   const relationship=(a,b)=>a&&b&&a!==b?db.prepare('SELECT sender,accepted FROM player_friends WHERE a=? AND b=?').get(...pair(a,b)):undefined;
   const relation=(me,id)=>{if(!me||me===id)return null;const r=relationship(me,id);return !r?null:r.accepted!==null?'friend':r.sender===me?'sent':'received';};
@@ -39,7 +39,7 @@ function openSocial(db,{now=Date.now,safety,profile,history,game}){
   function presence(me,id,p){return p.presence&&(me===id||relation(me,id)==='friend'||p.profile)?seen(id):null;}
   function playerSummary(me,row,p=privacy(row.id)){
     const rows=db.prepare('SELECT category,elo,played,wins,losses,draws FROM ratings WHERE account_id=?').all(row.id);
-    return {country:row.country??null,handle:row.handle,joinedAt:row.created,self:me===row.id,online:presence(me,row.id,p),ratings:categories.map(c=>rows.find(r=>r.category===c)).filter(Boolean),relationship:relation(me,row.id),historyShared:p.history&&p.profile};
+    return {country:row.country??null,avatar:row.avatar??null,handle:row.handle,joinedAt:row.created,self:me===row.id,online:presence(me,row.id,p),ratings:categories.map(c=>rows.find(r=>r.category===c)).filter(Boolean),relationship:relation(me,row.id),historyShared:p.history&&p.profile};
   }
   function setPrivacy(id,body){
     if(['profile','history','presence'].some(k=>typeof body[k]!=='boolean')||body.history&&!body.profile)throw new LobbyError('Choose valid privacy settings. Public history requires a public profile.');
@@ -50,7 +50,7 @@ function openSocial(db,{now=Date.now,safety,profile,history,game}){
   function search(me,{query='',offset=0}={}){
     page(offset);if(typeof query!=='string'||query.length>24||!/^[a-zA-Z0-9_]*$/.test(query))throw new LobbyError('Search using a username.');
     // Substring match (literal underscores), stable ordered pagination after block filtering.
-    const rows=db.prepare(`SELECT a.id,a.handle,a.created,a.country FROM accounts a JOIN player_privacy p ON p.account_id=a.id
+    const rows=db.prepare(`SELECT a.id,a.handle,a.created,a.country,a.avatar FROM accounts a JOIN player_privacy p ON p.account_id=a.id
       WHERE a.verified_at IS NOT NULL AND p.profile=1 AND instr(lower(a.handle),lower(?))>0
       AND NOT EXISTS(SELECT 1 FROM player_blocks b WHERE (b.blocker=? AND b.blocked=a.id) OR (b.blocked=? AND b.blocker=a.id))
       ORDER BY a.handle COLLATE NOCASE LIMIT 21 OFFSET ?`).all(query,me,me,offset);
@@ -67,7 +67,7 @@ function openSocial(db,{now=Date.now,safety,profile,history,game}){
       JOIN player_privacy p ON p.account_id=a.id WHERE r.category=? AND a.verified_at IS NOT NULL AND p.profile=1`;
     const visible=`NOT EXISTS(SELECT 1 FROM player_blocks b WHERE
       (b.blocker=? AND b.blocked=id) OR (b.blocked=? AND b.blocker=id))`;
-    const ranked=`WITH ranked AS (SELECT a.id,a.handle,a.country,r.elo,r.played,r.wins,r.losses,r.draws,
+    const ranked=`WITH ranked AS (SELECT a.id,a.handle,a.country,a.avatar,r.elo,r.played,r.wins,r.losses,r.draws,
       CASE WHEN r.played>0 THEN RANK() OVER (ORDER BY (r.played>0) DESC,r.elo DESC) ELSE NULL END AS rank
       ${eligibility})`;
     const rows=db.prepare(ranked+` SELECT * FROM ranked WHERE ${visible}
@@ -80,16 +80,16 @@ function openSocial(db,{now=Date.now,safety,profile,history,game}){
       const rank=publicProfile&&mine.played>0?db.prepare('SELECT COUNT(*)+1 AS rank '+eligibility+' AND r.played>0 AND r.elo>?').get(category,mine.elo).rank:null;
       my={elo:mine.elo,played:mine.played,rank,publicProfile};
     }
-    return {category,entries:rows.slice(0,20).map(r=>({country:r.country??null,handle:r.handle,elo:r.elo,played:r.played,wins:r.wins,losses:r.losses,draws:r.draws,rank:r.rank,self:r.id===me})),...counts,my,nextOffset:rows.length>20?offset+20:null};
+    return {category,entries:rows.slice(0,20).map(r=>({country:r.country??null,avatar:r.avatar??null,handle:r.handle,elo:r.elo,played:r.played,wins:r.wins,losses:r.losses,draws:r.draws,rank:r.rank,self:r.id===me})),...counts,my,nextOffset:rows.length>20?offset+20:null};
   }
-  const gameSelect=`SELECT g.id,g.format,g.started,g.ended,g.reason,g.winner,g.moves,g.fen,g.friendly,g.white_id,g.black_id,w.handle AS white,b.handle AS black,w.country AS whiteCountry,b.country AS blackCountry
+  const gameSelect=`SELECT g.id,g.format,g.started,g.ended,g.reason,g.winner,g.moves,g.fen,g.friendly,g.white_id,g.black_id,w.handle AS white,b.handle AS black,w.country AS whiteCountry,b.country AS blackCountry,w.avatar AS whiteAvatar,b.avatar AS blackAvatar
     FROM games g JOIN accounts w ON w.id=g.white_id JOIN accounts b ON b.id=g.black_id
     JOIN player_privacy wp ON wp.account_id=w.id JOIN player_privacy bp ON bp.account_id=b.id
     WHERE g.status IN ('rated','unrated') AND g.ended IS NOT NULL
     AND g.reason NOT IN ('not-ready','time-limit','move-limit') AND NOT(g.reason='disconnected' AND g.winner IS NULL) AND json_array_length(g.moves)>=2 AND w.verified_at IS NOT NULL AND b.verified_at IS NOT NULL
     AND wp.profile=1 AND wp.history=1 AND bp.profile=1 AND bp.history=1
     AND NOT EXISTS(SELECT 1 FROM player_blocks bl WHERE (bl.blocker=? AND (bl.blocked=w.id OR bl.blocked=b.id)) OR (bl.blocked=? AND (bl.blocker=w.id OR bl.blocker=b.id)))`;
-  function gameSummary(r){return {id:r.id,format:r.format,friendly:!!r.friendly,startedAt:r.started,endedAt:r.ended,reason:r.reason,winner:r.winner,white:r.white,black:r.black,whiteCountry:r.whiteCountry??null,blackCountry:r.blackCountry??null,plies:JSON.parse(r.moves).length};}
+  function gameSummary(r){return {id:r.id,format:r.format,friendly:!!r.friendly,startedAt:r.started,endedAt:r.ended,reason:r.reason,winner:r.winner,white:r.white,black:r.black,whiteCountry:r.whiteCountry??null,blackCountry:r.blackCountry??null,whiteAvatar:r.whiteAvatar??null,blackAvatar:r.blackAvatar??null,plies:JSON.parse(r.moves).length};}
   function viewProfile(me,{handle,offset=0}={}){
     page(offset);const row=lookup(handle);if(!row||!compatible(me,row.id)||(!privacy(row.id).profile&&me!==row.id))throw unavailable();
     const p=privacy(row.id),out=playerSummary(me,row,p);
@@ -117,7 +117,7 @@ function openSocial(db,{now=Date.now,safety,profile,history,game}){
   function publicGame(me,{id}={}){
     if(typeof id!=='string'||!ID.test(id))throw unavailable();
     if(me){
-      try{const saved=game(me,id);return {id:saved.id,format:saved.format,friendly:!!saved.friendly,startedAt:saved.startedAt,endedAt:saved.endedAt,reason:saved.reason,winner:saved.winner,moves:saved.moves,fen:saved.fen,white:saved.white,black:saved.black,whiteCountry:saved.whiteCountry,blackCountry:saved.blackCountry,whiteElo:saved.whiteElo,blackElo:saved.blackElo,plies:saved.plies};}
+      try{const saved=game(me,id);return {id:saved.id,format:saved.format,friendly:!!saved.friendly,startedAt:saved.startedAt,endedAt:saved.endedAt,reason:saved.reason,winner:saved.winner,moves:saved.moves,fen:saved.fen,white:saved.white,black:saved.black,whiteCountry:saved.whiteCountry,blackCountry:saved.blackCountry,whiteAvatar:saved.whiteAvatar,blackAvatar:saved.blackAvatar,whiteElo:saved.whiteElo,blackElo:saved.blackElo,plies:saved.plies};}
       catch(e){if(e.status!==404)throw e;}
     }
     const r=db.prepare(gameSelect+' AND g.id=?').get(me,me,id);if(!r)throw unavailable();

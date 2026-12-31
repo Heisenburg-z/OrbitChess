@@ -1,0 +1,21 @@
+.home-profile-banner{display:grid;grid-template-columns:minmax(0,1fr) minmax(114px,auto) minmax(150px,auto);align-items:center;gap:18px;margin-bottom:25px;padding:clamp(14px,2vw,24px);border:1px solid #41675a;border-radius:13px;background:linear-gradient(120deg,#203b32 0%,#18302a 50%,#192925 100%);box-shadow:0 8px 22px #0a161225;min-width:0}
+.home-profile-person{display:flex;gap:14px;align-items:center;min-width:0}
+.home-profile-person .account-avatar,.home-profile-emblem{width:68px;height:68px;min-width:68px;flex:none;border-radius:14px;background:#285642;color:#d7f4e3;display:grid;place-items:center;border:1px solid #568672;font-size:1.6rem;font-weight:850}
+.home-profile-emblem{font-size:2.3rem}
+.home-profile-identity{min-width:0}
+.home-profile-identity h1{font-size:clamp(1.55rem,2.7vw,2.25rem);font-weight:850;line-height:1.19;letter-spacing:-.045em;margin:.28rem 0;overflow-wrap:anywhere}
+.home-profile-identity h1 .country-flag{vertical-align:middle;font-size:1rem;margin-inline-end:8px}
+.home-profile-identity h1 .country-flag img{width:28px;height:21px}
+.home-profile-identity p{margin:3px 0 0;color:var(--lobby-muted);font-size:.8rem;line-height:1.45;overflow-wrap:anywhere}
+.home-profile-rating{min-width:0;border-left:1px solid #42675a;padding-left:18px;display:grid;gap:3px}
+.home-profile-rating>span{font-size:.72rem;color:var(--lobby-muted);font-weight:700}
+.home-profile-rating strong{font-size:clamp(1.25rem,2vw,1.75rem);font-weight:850;line-height:1.15;color:var(--lobby-mint);font-variant-numeric:tabular-nums}
+.home-profile-rating small{font-size:.69rem;color:var(--lobby-muted)}
+.home-profile-actions{display:grid;gap:7px;min-width:0}
+.home-profile-button{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:42px;padding:8px 12px;border:1px solid #5b7d6e;border-radius:8px;background:#203d32;color:var(--lobby-text)!important;font-weight:750;font-size:.8rem;text-align:center}
+.home-profile-button:hover{background:#2b4b40}
+.home-profile-button.primary{background:var(--lobby-mint);border-color:var(--lobby-mint);color:#10291f!important}
+.home-profile-button.primary:hover{background:#a0efce}
+.home-profile-guest{grid-template-columns:auto minmax(0,1fr) auto}
+@media(max-width:990px){.home-profile-banner{grid-template-columns:minmax(0,1fr) auto;gap:12px}.home-profile-actions{grid-column:1/-1;grid-template-columns:1fr 1fr}.home-profile-guest{grid-template-columns:auto minmax(0,1fr)}.home-profile-guest>.home-profile-button{grid-column:1/-1;justify-content:center}}
+@media(max-width:480px){.home-profile-banner{padding:12px;gap:12px;grid-template-columns:minmax(0,1fr) auto;margin-bottom:16px}.home-profile-person{gap:8px}.home-profile-person .account-avatar,.home-profile-emblem{width:46px;height:46px;min-width:46px;border-radius:10px;font-size:1rem}.home-profile-emblem{font-size:1.6rem}.home-profile-identity h1{font-size:1.22rem;letter-spacing:-.025em}.home-profile-identity .lobby-kicker{font-size:9px;letter-spacing:.7px}.home-profile-identity p,.home-profile-rating small{font-size:.65rem}.home-profile-rating{padding-left:10px;max-width:105px}.home-profile-rating strong{font-size:1.1rem}.home-profile-button{font-size:.75rem;padding:8px;min-height:44px}.home-profile-guest{grid-template-columns:auto minmax(0,1fr)}}

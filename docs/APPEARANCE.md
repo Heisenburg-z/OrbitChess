@@ -8,11 +8,7 @@ choice. Reset preview and apply to restore the existing defaults.
 - Five board palettes: original Orbit green, Walnut, Ocean, Lavender and Slate.
 - Four sets: original Orbit classic, Chessnut, Fantasy and Spatial.
 - Six original personal avatar choices: initials (default), Orbit, Knight,
-  Rook, Crown and Nova. Only the signed-in player sees their chosen avatar in
-  account/dashboard identity and their own game/practice player row. No
-  opponent name, bot persona, public player profile or public identity is
-  changed. The exported stable catalogue IDs can be used by a future,
-  explicitly opt-in public avatar API.
+  Rook, Crown and Nova. A browser-local avatar can override your own game/practice row. Initials uses your saved account profile avatar when available. It never changes the opponent name, bot persona, or public identity. Registration and Account → Settings now separately allow an explicit account-synced avatar from the same catalogue.
 
 Board and piece preferences apply to hosted guest/ranked/friendly/video
 play while signed into a player account, finished reviews, practice bots,
@@ -24,7 +20,7 @@ room theme controls.
 
 ## Persistence and privacy
 
-The account API does not currently expose appearance preferences. These
+The account API does not expose browser-local appearance preferences. These
 settings are **browser-local, scoped to the verified account**, not synced
 across devices or public profiles. The stored preference key uses a verified
 handle and account creation timestamp (no email, password or bearer token in
@@ -37,8 +33,7 @@ endpoint confirms the account. A failed storage write leaves the previous
 appearance unchanged. A guest uses the original default. A different signed-in
 account on the same browser never inherits another account's choices.
 
-No image upload, public avatar update, analytics, third-party asset request,
-new package, new backend API, schema migration or game-rule change is needed.
+The separate profile identity API stores only a nullable country code and closed-catalogue avatar ID. No local preference is automatically uploaded, including on migration. No image upload, analytics, third-party asset request or game-rule change is needed.
 
 ## Asset provenance
 
@@ -62,3 +57,5 @@ repository's MIT license.
 source paths; the static build verifies them before publishing local assets.
 `assets/board-appearance/NOTICE.txt` and the full license texts are shipped
 at `/licenses/board-appearance/` and linked from the Appearance studio.
+
+The signed-in lobby banner reuses the verified account profile response, account-synced avatar (or deliberately selected local personal override). It refreshes on return to the lobby, labels the selected time category's actual rated-game Elo (or Unrated), and displays the account's optional country and joining month. Guests continue to use quick play without any profile lookup.

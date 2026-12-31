@@ -2,7 +2,7 @@ import {CountryFlag,CountrySetting} from './CountryFlag';
 import React,{useEffect,useRef,useState} from 'react';
 import Link from '../link';
 import {SavedMatchRow} from './PlayerLinks';
-import {PersonalAvatar} from './Appearance';
+import {ProfileAvatar,ProfileIdentitySetting,IdentityPicker,emptyIdentity,type IdentityChoice} from './ProfileIdentity';
 import {GoogleAction,PasswordRecovery,completeGoogleCallback} from './AuthExtras';
 import {accountUnblock,accountCapability,accountRegister,accountLogin,accountProfile,accountHistory,accountLogout,accountVerify,accountResend,readAccountToken,saveAccountToken,readPendingVerification,savePendingVerification,PublicError,timeFormats,formatName,type PlayerProfile,type PendingVerification,type VerifiedAccount,type SavedGame,type TimeFormat} from './publicClient';
 
@@ -14,6 +14,7 @@ export function AccountPage(){
  const {active,select}=useHubSection('/account',accountTabs,'play');
  const [profile,setProfile]=useState<PlayerProfile|null>(null),[games,setGames]=useState<SavedGame[]>([]),[nextOffset,setNextOffset]=useState<number|null>(null);
  const [available,setAvailable]=useState<boolean|null>(null),[mailConfigured,setMailConfigured]=useState(false),[pending,setPending]=useState<PendingVerification|null>(readPendingVerification),[email,setEmail]=useState(''),[code,setCode]=useState(''),[registering,setRegistering]=useState(false),[handle,setHandle]=useState(''),[password,setPassword]=useState('');
+ const [identityAvailable,setIdentityAvailable]=useState(false),[identity,setIdentity]=useState<IdentityChoice>(emptyIdentity);
  const [publicSignupAvailable,setPublicSignupAvailable]=useState(false),[publicProfile,setPublicProfile]=useState(true);
  const [recoveryAvailable,setRecoveryAvailable]=useState(false),[googleAvailable,setGoogleAvailable]=useState(false),[recovering,setRecovering]=useState(false);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[format,setFormat]=useState<TimeFormat>('rapid');
@@ -22,7 +23,7 @@ export function AccountPage(){
  async function load(key:string){const [p,h]=await Promise.all([accountProfile(key),accountHistory(key)]);if(!mounted.current)return;setProfile(p);setGames(h.games);setNextOffset(h.nextOffset);}
  async function startup(){
    setBusy(true);setError('');
-   try{const cap=await accountCapability();if(!mounted.current)return;setAvailable(cap.available);setMailConfigured(cap.mailConfigured);setRecoveryAvailable(cap.passwordRecovery);setGoogleAvailable(cap.googleSignIn);setPublicSignupAvailable(cap.signupPublicProfiles);if(cap.available){let google:VerifiedAccount|null=null;try{google=await completeGoogleCallback(token.current);}catch(e){if(mounted.current)report(e);}if(google){await accept(google);}else if(token.current)await load(token.current);}}
+   try{const cap=await accountCapability();if(!mounted.current)return;setAvailable(cap.available);setMailConfigured(cap.mailConfigured);setRecoveryAvailable(cap.passwordRecovery);setGoogleAvailable(cap.googleSignIn);setPublicSignupAvailable(cap.signupPublicProfiles);setIdentityAvailable(cap.profilePersonalization);if(cap.available){let google:VerifiedAccount|null=null;try{google=await completeGoogleCallback(token.current);}catch(e){if(mounted.current)report(e);}if(google){await accept(google);}else if(token.current)await load(token.current);}}
    catch(e){if(mounted.current)report(e);}finally{if(mounted.current)setBusy(false);}
  }
  useEffect(()=>{mounted.current=true;void startup();return()=>{mounted.current=false;};},[]);
@@ -34,7 +35,7 @@ export function AccountPage(){
  async function submit(e:React.FormEvent){
    e.preventDefault();if(busy)return;setBusy(true);setError('');
    try{
-     const result=await (registering?accountRegister(handle,password,email,publicSignupAvailable?publicProfile:undefined):accountLogin(handle,password));
+     const result=await (registering?accountRegister(handle,password,email,publicSignupAvailable?publicProfile:undefined,identityAvailable?identity:undefined):accountLogin(handle,password));
      if(!mounted.current)return;
      if('verificationRequired' in result){token.current='';saveAccountToken('');setProfile(null);setPassword('');setEmail('');setCode('');storePending(result);}
      else await accept(result);
@@ -72,14 +73,15 @@ export function AccountPage(){
      <form className="account-form" onSubmit={submit}><label htmlFor="account-handle">{registering?'Username':'Email address or username'}</label><input id="account-handle" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={registering?24:254} pattern={registering?'[A-Za-z0-9_]{3,24}':undefined} placeholder={registering?'Choose a username':'Verified email or username'} required value={handle} onChange={e=>setHandle(e.target.value)}/>
      {registering&&<><label htmlFor="account-email">Email address</label><input id="account-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/></>}<label htmlFor="account-password">Password</label><input id="account-password" type="password" autoComplete={registering?'new-password':'current-password'} minLength={registering?12:1} maxLength={256} required value={password} onChange={e=>setPassword(e.target.value)}/>
      {registering&&<p className="account-hint">Choose a username of 3–24 letters, numbers or underscores and a password of at least 12 characters. Use a pseudonym. Your email is private and must be verified before ranked access. You can recover access using your verified email when password recovery is available.</p>}
-     {registering&&publicSignupAvailable&&<label className="signup-privacy"><input type="checkbox" checked={publicProfile} onChange={e=>setPublicProfile(e.target.checked)} disabled={busy}/><span><strong>Make my player profile public</strong><small>Your username, joining date and ratings will be visible to everyone in the player directory and leaderboards after verification. Use a pseudonym. Your email, game history and online status stay private. You can change this in Dashboard → Privacy settings at any time.</small></span></label>}
+     {registering&&identityAvailable&&<IdentityPicker value={identity} onChange={setIdentity} prefix="signup" handle={handle||'OC'} disabled={busy}/>}
+     {registering&&publicSignupAvailable&&<label className="signup-privacy"><input type="checkbox" checked={publicProfile} onChange={e=>setPublicProfile(e.target.checked)} disabled={busy}/><span><strong>Make my player profile public</strong><small>Your username, optional country and profile avatar, joining date and ratings will be visible to everyone in the player directory and leaderboards after verification. Use a pseudonym. Your email, game history and online status stay private. You can change this in Dashboard → Privacy settings at any time.</small></span></label>}
       {!registering&&<p className="account-hint">Use your username or verified email address. If you have not verified your email yet, sign in with your username.</p>}{registering&&!mailConfigured&&<p className="account-hint">Email delivery is being configured. You can play guest chess or practice bots meanwhile.</p>}<button className="orbit-cta orbit-cta--primary" disabled={busy||registering&&!mailConfigured} type="submit">{busy?'Please wait…':registering?'Create account':'Sign in'}</button></form>
-     {googleAvailable&&<GoogleAction intent={registering?'register':'login'} handle={handle} publicProfile={registering&&publicSignupAvailable?publicProfile:undefined} disabled={busy} onError={report}/>}
+     {googleAvailable&&<GoogleAction intent={registering?'register':'login'} handle={handle} publicProfile={registering&&publicSignupAvailable?publicProfile:undefined} identity={registering&&identityAvailable?identity:undefined} disabled={busy} onError={report}/>}
      {!registering&&recoveryAvailable&&<button className="account-switch" disabled={busy} onClick={()=>{setRecovering(true);setPassword('');setError('');}}>Forgot password?</button>}
-     <button className="account-switch" onClick={()=>{setRegistering(v=>!v);setPublicProfile(true);setHandle('');setError('');setPassword('');setEmail('');}} disabled={busy}>{registering?'Already have an account? Sign in':'New player? Create an account'}</button>
+     <button className="account-switch" onClick={()=>{setRegistering(v=>!v);setPublicProfile(true);setIdentity(emptyIdentity);setHandle('');setError('');setPassword('');setEmail('');}} disabled={busy}>{registering?'Already have an account? Sign in':'New player? Create an account'}</button>
      <Link className="orbit-cta" href="/">Continue as guest</Link>
    </section>:<>
-    <section className="account-intro player-hub-identity"><div><p className="orbit-eyebrow">PLAYER ACCOUNT · EMAIL VERIFIED</p><div className="country-player-badge"><CountryFlag country={profile.country}/><PlayerHandle handle={profile.handle}/></div><p>Choose a ranked game, review your matches, and manage your account.</p></div><PersonalAvatar handle={profile.handle}/></section>
+    <section className="account-intro player-hub-identity"><div><p className="orbit-eyebrow">PLAYER ACCOUNT · EMAIL VERIFIED</p><div className="profile-identity-heading"><CountryFlag country={profile.country}/><ProfileAvatar avatar={profile.avatar} handle={profile.handle}/><PlayerHandle handle={profile.handle}/></div><p>Choose a ranked game, review your matches, and manage your account.</p></div></section>
     <HubTabs prefix="account" label="Account sections" tabs={accountTabs} active={active} onSelect={select}/>
     <HubPanel prefix="account" id="play" active={active}>
     <div className="rating-grid">{profile.ratings.map(r=><article key={r.category}><span>{categoryNames[r.category]}</span><strong>{r.elo}</strong><small>{r.played} rated · {r.wins} W / {r.draws} D / {r.losses} L</small></article>)}</div>
@@ -88,7 +90,7 @@ export function AccountPage(){
      <Link className="orbit-cta orbit-cta--primary" href={'/play?mode=ranked&format='+format}>Play ranked</Link></section>
     <section className="account-panel"><span className="orbit-eyebrow">PLANNED</span><h2>Social chess</h2><p>Camera, microphone and chat with other signed-in players. Public access will follow a controlled media and safety pilot.</p><button className="orbit-cta" disabled>Coming later</button></section></div>
     </HubPanel>
-    <HubPanel prefix="account" id="settings" active={active}><CountrySetting country={profile.country} token={token.current} onSaved={country=>setProfile(old=>old?{...old,country}:old)}/>
+    <HubPanel prefix="account" id="settings" active={active}>{profile.avatar===undefined?<CountrySetting country={profile.country} token={token.current} onSaved={country=>setProfile(old=>old?{...old,country}:old)}/>:<ProfileIdentitySetting country={profile.country} avatar={profile.avatar} handle={profile.handle} token={token.current} onSaved={identity=>setProfile(old=>old?{...old,...identity}:old)}/>}
 
     <section className="account-panel player-overview-actions"><div><h2>Board and avatar appearance</h2><p>Personalize your board, pieces and local avatar.</p></div><Link className="orbit-cta" href="/dashboard?tab=appearance">Appearance settings</Link></section>
     <section className="account-panel player-overview-actions"><div><h2>Profile privacy</h2><p>Control your public profile, game history and online status.</p></div><Link className="orbit-cta" href="/dashboard?tab=privacy">Privacy settings</Link></section>

@@ -2,6 +2,7 @@ import React from 'react';
 import Link from '../link';
 import {timeFormats,type TimeFormat} from './publicClient';
 import {DailyPuzzleCard} from './PuzzlesPage';
+import {HomeProfileBanner} from './HomeProfileBanner';
 
 const formatIcons:Record<TimeFormat,string>={bullet:'ϟ',blitz3:'⚡',blitz:'⚡',rapid:'◷',classical:'♜'};
 
@@ -36,7 +37,7 @@ export function HomeLobby({format,onFormat,publicAvailable,publicReady,privateOp
        <Link className="lobby-account" href="/account">Player account <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 13 13 3M5 3h8v8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg></Link>
      </header>
      <main className="lobby-body">
-       <div className="lobby-intro"><div><div className="lobby-kicker">YOUR CHESS HUB</div><h1>Make your <span>next move.</span></h1><p>Play a quick game, build your rating, or sharpen your skills.</p></div><span className="lobby-pill">BETA · FREE TO PLAY</span></div>
+       <HomeProfileBanner format={format}/>
        <div className="lobby-grid">
          <div className="lobby-left">
            <section className="lobby-card lobby-quick" aria-labelledby="quick-play-title">
