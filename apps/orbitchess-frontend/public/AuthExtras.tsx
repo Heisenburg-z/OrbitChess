@@ -17,13 +17,13 @@ export async function completeGoogleCallback(token:string):Promise<VerifiedAccou
  if(!flow||state!==flow.state||query.has('error')||!code)throw Error('Google sign-in was cancelled or expired. Try again.');
  return accountGoogleFinish(state,flow.binding,code,flow.intent==='link'?token:undefined);
 }
-export function GoogleAction({intent,token,handle,publicProfile,disabled,onError}:{intent:GoogleIntent;token?:string;handle?:string;publicProfile?:boolean;disabled?:boolean;onError:(e:unknown)=>void}){
+export function GoogleAction({intent,token,handle,publicProfile,identity,disabled,onError}:{intent:GoogleIntent;token?:string;handle?:string;publicProfile?:boolean;identity?:{country:string|null;avatar:string|null};disabled?:boolean;onError:(e:unknown)=>void}){
  const [busy,setBusy]=useState(false),[password,setPassword]=useState('');
  async function start(){
   if(busy)return;
   setBusy(true);
   try{
-   const result=await accountGoogleStart(intent,{handle,password:intent==='link'?password:undefined,publicProfile:intent==='register'?publicProfile:undefined},token);
+   const result=await accountGoogleStart(intent,{handle,password:intent==='link'?password:undefined,publicProfile:intent==='register'?publicProfile:undefined,...(intent==='register'?identity:undefined)},token);
    const target=new URL(result.url);
    if(target.origin!=='https://accounts.google.com'||target.pathname!=='/o/oauth2/v2/auth')throw Error('Invalid Google sign-in destination.');
    sessionStorage.setItem(stateKey,JSON.stringify({state:result.state,binding:result.binding,intent}));

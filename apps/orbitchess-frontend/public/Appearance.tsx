@@ -1,7 +1,7 @@
 import React,{createContext,useContext,useEffect,useState,type CSSProperties,type ReactNode} from 'react';
 import {accountProfile,PublicError,publicApi} from './publicClient';
 import {ACCOUNT_APPEARANCE_EVENT,ACCOUNT_TOKEN_KEY,forgetAppearanceOwner,readAccountToken,readAppearanceOwner} from './accountAppearanceSession';
-import {BOARD_THEMES,DEFAULT_APPEARANCE,ownerKey,pieceAssetUrl,readScopedAppearance,sameOwner,sanitizeAppearance,type Appearance,type AppearanceOwner,type AvatarStyleId,type BoardThemeId} from './appearanceModel';
+import {BOARD_THEMES,DEFAULT_APPEARANCE,ownerKey,pieceAssetUrl,readScopedAppearance,sameOwner,sanitizeAppearance,type Appearance,type AppearanceOwner,AVATAR_STYLES,type AvatarStyleId,type BoardThemeId} from './appearanceModel';
 import './board-appearance.css';
 
 type Snapshot={token:string;owner:AppearanceOwner|null;preferences:Appearance};
@@ -51,8 +51,8 @@ export function AppearancePiece({color,type,className}:{color:string;type:string
  const {preferences}=useAppearance();
  return <img className={className} draggable={false} alt="" src={pieceAssetUrl(preferences.pieces,color,type)}/>;
 }
-/** Original closed-catalogue artwork, suitable for a later allowlisted public
- * avatar field. The current preference does not change any public identity. */
+/** Original closed-catalogue artwork reused by optional public profile identity.
+ * Browser-local appearance preferences never publish an avatar. */
 export function AvatarArtwork({avatar,initials='OC'}:{avatar:AvatarStyleId;initials?:string}){
  if(avatar==='initials')return <span className="appearance-initials">{initials.slice(0,2).toUpperCase()}</span>;
  const colors={orbit:['#214c74','#9ee5f6'],knight:['#46316b','#e8caff'],rook:['#75452b','#ffe0a0'],crown:['#74571e','#ffdf8a'],nova:['#1f5c50','#b9ffda']} as const;
@@ -66,8 +66,8 @@ export function AvatarArtwork({avatar,initials='OC'}:{avatar:AvatarStyleId;initi
    :<g fill="none" stroke={ink} strokeWidth="2.4" strokeLinejoin="round"><path d="m32 9 5.5 16.5L54 32l-16.5 5.5L32 54l-5.5-16.5L10 32l16.5-6.5Z" fill={ink} fillOpacity=".9"/><path d="M13 13l8 8m30 30-8-8m0-22 8-8M13 51l8-8" strokeLinecap="round"/></g>}
  </svg>;
 }
-export function PersonalAvatar({handle,kind='account',fallback,allowUnidentified=false}:{handle?:string;kind?:'account'|'game';fallback?:string;allowUnidentified?:boolean}){
- const {owner,preferences}=useAppearance(),own=!!owner&&(handle?owner.handle.toLowerCase()===handle.toLowerCase():allowUnidentified),avatar=own?preferences.avatar:'initials';
+export function PersonalAvatar({handle,kind='account',fallback,allowUnidentified=false,profileAvatar}:{handle?:string;kind?:'account'|'game';fallback?:string;allowUnidentified?:boolean;profileAvatar?:string|null}){
+ const {owner,preferences}=useAppearance(),own=!!owner&&(handle?owner.handle.toLowerCase()===handle.toLowerCase():allowUnidentified),avatar=own&&preferences.avatar!=='initials'?preferences.avatar:AVATAR_STYLES.find(s=>s.id===profileAvatar)?.id??'initials';
  const hasArtwork=avatar!=='initials';
  return <span className={(kind==='account'?'account-avatar':'public-avatar')+(hasArtwork?' personal-avatar-art':'')} data-self-avatar={own?avatar:undefined} aria-hidden="true">
   {hasArtwork?<AvatarArtwork avatar={avatar}/>:fallback??(handle?handle.slice(0,2).toUpperCase():'♙')}

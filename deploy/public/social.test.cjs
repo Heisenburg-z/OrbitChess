@@ -29,7 +29,7 @@ test('private defaults, verified public profiles, safe fields, opt-in both-party
   assert.throws(()=>s.social.setPrivacy(a.id,privacy(false,true,false)),/requires/);
   s.social.setPrivacy(a.id,privacy());s.social.setPrivacy(b.id,privacy(true,false,false));
   const listed=s.social.search(null,{query:'ali'});assert.deepEqual(listed.players.map(x=>x.handle),['alice']);
-  assert.deepEqual(Object.keys(listed.players[0]).sort(),['country','handle','historyShared','joinedAt','online','ratings','relationship','self'].sort());
+  assert.deepEqual(Object.keys(listed.players[0]).sort(),['avatar','country','handle','historyShared','joinedAt','online','ratings','relationship','self'].sort());
   assert.ok(!JSON.stringify(listed).includes('example.invalid'));
   assert.deepEqual(s.social.viewProfile(c.id,{handle:a.handle}).games,[]);
   assert.throws(()=>s.social.publicGame(null,{id}),/not found/);
@@ -98,6 +98,11 @@ test('social HTTP boundaries enforce origin, verified bearer and public opt-in',
  const call=(p,body={},token='',headers={})=>fetch('http://127.0.0.1:4290/v1/'+p,{method:'POST',headers:{Connection:'close',Origin:origin,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...headers},body:JSON.stringify(body)});
  try{
   const a=await verified(s,'alice');
+  assert.equal((await call('social/identity',{country:'ZA',avatar:'orbit'})).status,401);
+  assert.equal((await call('social/identity',{country:'ZA',avatar:'orbit'},a.token,{Origin:'https://evil.invalid'})).status,403);
+  assert.equal((await call('social/identity',{country:'ZA',avatar:'https://evil.invalid'},a.token)).status,400);
+  assert.deepEqual(await call('social/identity',{country:'ZA',avatar:'rook'},a.token).then(r=>r.json()),{country:'ZA',avatar:'rook'});
+  assert.deepEqual(await call('social/identity',{country:null,avatar:null},a.token).then(r=>r.json()),{country:null,avatar:null});
   assert.equal((await call('social/country',{country:'ZA'})).status,401);
   assert.equal((await call('social/country',{country:'ZA'},a.token,{Origin:'https://evil.invalid'})).status,403);
   assert.equal((await call('social/country',{country:'XX'},a.token)).status,400);
@@ -131,12 +136,12 @@ test('leaderboard separates time controls, ties, unplayed accounts, private and 
   let page=s.social.leaderboard(a.id,{category:'blitz'});
   assert.deepEqual(page.entries.map(x=>[x.handle,x.rank,x.elo,x.played]),[['alice',1,1216,1],['carol',1,1216,1],['bob',3,1184,1],['david',3,1184,1],['newcomer',null,1200,0]]);
   assert.equal(page.total,5);assert.equal(page.rankedCount,4);assert.equal(page.my.rank,1);assert.equal(page.entries[0].self,true);
-  assert.deepEqual(Object.keys(page.entries[0]).sort(),['country','handle','elo','played','wins','losses','draws','rank','self'].sort());
+  assert.deepEqual(Object.keys(page.entries[0]).sort(),['avatar','country','handle','elo','played','wins','losses','draws','rank','self'].sort());
   assert.equal(page.entries.some(x=>x.handle==='private_user'||x.handle==='pending_user'),false);
   assert.equal(JSON.stringify(page).includes('example.invalid'),false);
   assert.equal(s.social.leaderboard(null,{category:'bullet'}).rankedCount,0);
   assert.equal(s.social.leaderboard(null,{category:'rapid'}).rankedCount,0);
-  assert.deepEqual(s.social.leaderboard(null,{category:'classical'}).entries[0],{country:null,handle:'newcomer',rank:1,elo:1184,played:1,wins:0,losses:1,draws:0,self:false});
+  assert.deepEqual(s.social.leaderboard(null,{category:'classical'}).entries[0],{avatar:null,country:null,handle:'newcomer',rank:1,elo:1184,played:1,wins:0,losses:1,draws:0,self:false});
   assert.equal(s.social.leaderboard(hidden.id,{category:'classical'}).my.publicProfile,false);
   s.safety.block(a.id,c.id);page=s.social.leaderboard(a.id,{category:'blitz'});
   assert.deepEqual(page.entries.map(x=>[x.handle,x.rank]),[['alice',1],['bob',3],['david',3],['newcomer',null]]);
@@ -232,5 +237,28 @@ test('country selection is optional, whitelist-only, persistent and follows prof
   s.social.setPrivacy(a.id,privacy(false,false,false));assert.equal(s.game(b.id,id).whiteCountry,null);
   s.close();s=openAccounts(file);assert.equal(s.profile(a.id).country,'ZA');
   assert.deepEqual(s.setCountry(a.id,{country:null}),{country:null});assert.equal(s.profile(a.id).country,null);
+ }finally{s.close();fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('signup identity persists only after verification; malformed choices reject and visibility gates apply',async()=>{
+ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'orbit-identity-')),file=path.join(dir,'accounts.sqlite');
+ let s=openAccounts(file,{sendVerificationMail:async(email,code)=>codes.set(email,code)});
+ try{
+  const body={handle:'new_identity',email:'new_identity@example.invalid',password,publicProfile:true};
+  for(const bad of [{avatar:'<svg>'},{avatar:{}},{avatar:7},{country:'XX'},{country:'za'}])await assert.rejects(s.register({...body,...bad}),/valid (country|profile avatar)/);
+  const pending=await s.register({...body,country:'ZA',avatar:'knight'});
+  const aid=s.authenticatePending(pending.pendingToken);assert.equal(s.authenticate(pending.pendingToken),null);
+  assert.equal(s.social.search(null,{query:body.handle}).players.length,0);assert.throws(()=>s.profile(aid),/Verify/);
+  const verifiedAccount=s.verify(aid,{code:codes.get(body.email)});assert.equal(verifiedAccount.profile.country,'ZA');assert.equal(verifiedAccount.profile.avatar,'knight');
+  const a={id:aid,handle:body.handle},b=await verified(s,'identity_rival');assert.equal(s.profile(b.id).avatar,null);
+  assert.equal(s.social.search(null,{query:body.handle}).players[0].avatar,'knight');
+  assert.equal(s.social.leaderboard(null,{}).entries.find(x=>x.handle===body.handle).avatar,'knight');
+  assert.equal(s.social.viewProfile(null,{handle:body.handle}).avatar,'knight');
+  const id=completed(s,a,b);assert.equal(s.game(b.id,id).whiteAvatar,'knight');
+  s.social.setPrivacy(aid,privacy(false,false,false));assert.equal(s.game(b.id,id).whiteAvatar,null);assert.equal(s.identity(aid,b.id,'rapid').avatar,null);
+  s.close();s=openAccounts(file);assert.equal(s.profile(aid).avatar,'knight');assert.equal(s.identity(aid,aid,'rapid').country,'ZA');
+  for(const choices of [{country:'ZA'},{avatar:'rook'},{country:'XX',avatar:'rook'}])assert.throws(()=>s.setIdentity(aid,choices),/valid/);
+  assert.deepEqual(s.setIdentity(aid,{country:null,avatar:null}),{country:null,avatar:null});assert.equal(s.profile(aid).avatar,null);
  }finally{s.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
