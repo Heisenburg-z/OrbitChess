@@ -1,8 +1,10 @@
-import React,{createContext,useContext,useEffect,useState,type CSSProperties,type ReactNode} from 'react';
+import React,{createContext,useContext,useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {accountProfile,PublicError,publicApi} from './publicClient';
 import {ACCOUNT_APPEARANCE_EVENT,ACCOUNT_TOKEN_KEY,forgetAppearanceOwner,readAccountToken,readAppearanceOwner} from './accountAppearanceSession';
 import {BOARD_THEMES,DEFAULT_APPEARANCE,ownerKey,pieceAssetUrl,readScopedAppearance,sameOwner,sanitizeAppearance,type Appearance,type AppearanceOwner,type AvatarStyleId,type BoardThemeId} from './appearanceModel';
 import './board-appearance.css';
+import {usePathname} from '../navigation';
+import {homeProfile,type HomeProfileState} from './homeProfileModel';
 
 type Snapshot={token:string;owner:AppearanceOwner|null;preferences:Appearance};
 function snapshot():Snapshot{
@@ -11,12 +13,14 @@ function snapshot():Snapshot{
  return {token,owner,preferences};
 }
 const equal=(a:Snapshot,b:Snapshot)=>a.token===b.token&&sameOwner(a.owner,b.owner)&&a.preferences.board===b.preferences.board&&a.preferences.pieces===b.preferences.pieces&&a.preferences.avatar===b.preferences.avatar;
-type Context={owner:AppearanceOwner|null;preferences:Appearance;save:(next:Appearance,expected:AppearanceOwner)=>void};
-const AppearanceContext=createContext<Context>({owner:null,preferences:DEFAULT_APPEARANCE,save:()=>{throw Error('Sign in to save your appearance.');}});
+type Context={owner:AppearanceOwner|null;preferences:Appearance;homeIdentity:HomeProfileState;save:(next:Appearance,expected:AppearanceOwner)=>void};
+const AppearanceContext=createContext<Context>({owner:null,preferences:DEFAULT_APPEARANCE,homeIdentity:{status:'guest'},save:()=>{throw Error('Sign in to save your appearance.');}});
 export function AppearanceProvider({children}:{children:ReactNode}){
  // Initialize synchronously from a verified session binding before any board
  // mounts, so returning to an account does not flash another account's style.
  const [state,setState]=useState(snapshot);
+ const home=usePathname()==='/',previousToken=useRef<string|null>(null);
+ const [homeRecord,setHomeRecord]=useState<{token:string;identity:HomeProfileState}|null>(null);
  function refresh(){const next=snapshot();setState(previous=>equal(previous,next)?previous:next);}
  useEffect(()=>{
   const changed=(event:StorageEvent)=>{const owner=readAppearanceOwner();if(event.key===null||event.key===ACCOUNT_TOKEN_KEY||owner&&event.key===ownerKey(owner))refresh();};
@@ -24,19 +28,31 @@ export function AppearanceProvider({children}:{children:ReactNode}){
   return()=>{window.removeEventListener(ACCOUNT_APPEARANCE_EVENT,refresh);window.removeEventListener('storage',changed);};
  },[]);
  useEffect(()=>{
-  if(!state.token||!publicApi)return;let active=true;const token=state.token;
-  // Older sessions without a cached identity resolve once through the existing
-  // authenticated profile endpoint; no new preference API or external service.
-  void accountProfile(token).catch(error=>{if(active&&error instanceof PublicError&&error.status===401)forgetAppearanceOwner(token);});
+  const token=state.token,changedToken=previousToken.current!==token;previousToken.current=token;
+  setHomeRecord(null);
+  if(!token||!publicApi||(!home&&!changedToken))return;
+  let active=true;
+  // Use the existing verified-profile request, refreshing once on return to
+  // the lobby so the country/rating reflects changes made since the last visit.
+  // No request for guests, no polling or profile requests on format changes.
+  void accountProfile(token).then(profile=>{
+   if(!active||token!==readAccountToken()||!home)return;
+   const safe=homeProfile(profile);setHomeRecord({token,identity:safe?{status:'ready',profile:safe}:{status:'unavailable'}});
+  }).catch(error=>{
+   if(!active||token!==readAccountToken())return;
+   if(error instanceof PublicError&&error.status===401)forgetAppearanceOwner(token);
+   if(home)setHomeRecord({token,identity:{status:'unavailable'}});
+  });
   return()=>{active=false;};
- },[state.token]);
+ },[state.token,home]);
+ const homeIdentity:HomeProfileState=!state.token?{status:'guest'}:!publicApi?{status:'unavailable'}:homeRecord?.token===state.token?homeRecord.identity:{status:'loading'};
  function save(next:Appearance,expected:AppearanceOwner){
   const owner=readAppearanceOwner();
   if(!owner||!sameOwner(owner,expected)||!state.owner||!sameOwner(owner,state.owner))throw Error('Your account changed. Sign in again before saving.');
   try{localStorage.setItem(ownerKey(owner),JSON.stringify(sanitizeAppearance(next)));}catch{throw Error('Browser storage is unavailable or full. Your previous appearance was not changed.');}
   refresh();
  }
- return <AppearanceContext.Provider value={{owner:state.owner,preferences:state.preferences,save}}>{children}</AppearanceContext.Provider>;
+ return <AppearanceContext.Provider value={{owner:state.owner,preferences:state.preferences,homeIdentity,save}}>{children}</AppearanceContext.Provider>;
 }
 export const useAppearance=()=>useContext(AppearanceContext);
 export function appearanceBoardProps(id:BoardThemeId){

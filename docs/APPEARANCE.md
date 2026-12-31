@@ -62,3 +62,5 @@ repository's MIT license.
 source paths; the static build verifies them before publishing local assets.
 `assets/board-appearance/NOTICE.txt` and the full license texts are shipped
 at `/licenses/board-appearance/` and linked from the Appearance studio.
+
+The signed-in lobby banner reuses the verified account profile response and personal avatar setting. It refreshes on return to the lobby, labels the selected time category's actual rated-game Elo (or Unrated), and displays the account's optional country and joining month. Guests continue to use quick play without any profile lookup.
