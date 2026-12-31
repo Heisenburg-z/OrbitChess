@@ -14,7 +14,8 @@ import can include several games. The source is parsed locally, never uploaded.
   and custom initial positions through the FEN tag. Common graphical/clock
   directives are retained as notation in notes, not interactive visual marks.
   Unsupported chess variants are rejected, and every move is replayed legally.
-  Common standard metadata is retained; proprietary/custom tags and unsupported
+  Common standard metadata, including valid Elo ratings, is retained; unknown
+  ratings export as "-" and malformed ratings are omitted. Proprietary/custom tags and unsupported
   annotation extensions are not a lossless PGN round trip.
 - **Save to Study Room** on a completed public game copies the game into the
   browser notebook without editing its server record. No study controls are
@@ -35,7 +36,9 @@ Other open tabs refresh unrelated studies; editing or deleting a study based
 on an older version never silently replaces a newer one. If a selected study
 changes in another tab, or a save fails, the current tab keeps its displayed
 version as a local draft. Export the draft, save a new copy, or explicitly load
-the latest saved library. Keep the tab open until saves finish. Browsers without
+the latest saved library. Keep the tab open until saves finish. Browser Back,
+Forward and in-app navigation warn before leaving a pending or unsaved draft;
+canceling retains the same study and notes. Browsers without
 Web Locks cannot safely persist concurrent changes; they can still create and
 export drafts. A read error or full quota never replaces the stored library.
 No account is needed and no cloud sync is provided.
@@ -56,4 +59,5 @@ Run `node --test scripts/study-model.test.cjs` and normal OrbitChess CI. The tes
 cover multiple games, nested variants, FEN/promotion, legal-move checking,
 input limits, corruption-safe local storage, branch editing, export/import,
 finished-game-only integration, concurrent study mutations, stale deletes,
-corrupt storage, quota and read failures.
+corrupt storage, quota and read failures, Elo metadata round trips and guarded
+SPA history navigation.

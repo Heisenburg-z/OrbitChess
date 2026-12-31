@@ -1,8 +1,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{buildSync}=require('esbuild');
 const root=path.resolve(__dirname,'..'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'orbitchess-study-test-')),bundle=path.join(dir,'study.cjs');
-try{buildSync({stdin:{contents:"export * from './apps/orbitchess-frontend/public/studyModel';export * from './apps/orbitchess-frontend/public/studyImport';export * from './apps/orbitchess-frontend/public/studyStorage';",resolveDir:root,loader:'ts'},bundle:true,platform:'node',format:'cjs',outfile:bundle});}
+try{buildSync({stdin:{contents:"export * from './apps/orbitchess-frontend/public/studyModel';export * from './apps/orbitchess-frontend/public/studyImport';export * from './apps/orbitchess-frontend/public/studyStorage';export * from './apps/orbitchess-frontend/navigationController';",resolveDir:root,loader:'ts'},bundle:true,platform:'node',format:'cjs',outfile:bundle});}
 catch(e){fs.rmSync(dir,{recursive:true,force:true});throw e;}
-const {importPgn,newStudy,studyFromMoves,addStudyMove,boardAt,pathTo,childrenByParent,endOfLine,moveLabel,setStudyNote,renameStudy,readLibrary,serializeLibrary,exportStudy,MAX_IMPORT_CHARS,MAX_STUDIES,MAX_NOTE,MAX_DEPTH,applyStudyMutation,decodeSavedLibrary,commitStudyMutation,STUDY_STORAGE_KEY,sameStudy}=require(bundle);
+const {importPgn,newStudy,studyFromMoves,addStudyMove,boardAt,pathTo,childrenByParent,endOfLine,moveLabel,setStudyNote,renameStudy,readLibrary,serializeLibrary,exportStudy,MAX_IMPORT_CHARS,MAX_STUDIES,MAX_NOTE,MAX_DEPTH,applyStudyMutation,decodeSavedLibrary,commitStudyMutation,STUDY_STORAGE_KEY,sameStudy,createNavigationController}=require(bundle);
 fs.rmSync(dir,{recursive:true,force:true});
 const nested='[Event "Round 1"]\n[White "Alice"]\n[Black "Bob"]\n[Result "1-0"]\n\n{Initial note} 1. e4! {Idea A} {Second note} (1. d4 d5 (1... Nf6 $2 {Alternate}) 2. c4) e5 $3 2. Nf3 {[%clk 0:05:00] Prepare castle} Nc6 1-0';
 
@@ -140,4 +140,64 @@ test('storage read/quota failures leave original library intact; duplicate IDs a
 test('study comparisons ignore tag key insertion order but detect actual node differences',()=>{
  const a=studyFromMoves('a',['e4'],{White:'W',Black:'B',WhiteElo:'1500'}),restored=decodeSavedLibrary(serializeLibrary([a]))[0];
  assert.ok(sameStudy(a,restored));assert.ok(!sameStudy(a,setStudyNote(a,1,'different',[])));
+});
+
+test('numeric WhiteElo and BlackElo survive PGN import, durable storage, export and re-import',()=>{
+ const pgn='[White "Alice"]\n[Black "Bob"]\n[WhiteElo "1725"]\n[BlackElo "2034"]\n\n1.e4 e5 *';
+ const [s]=importPgn(pgn);assert.equal(s.tags.WhiteElo,'1725');assert.equal(s.tags.BlackElo,'2034');
+ const [stored]=decodeSavedLibrary(serializeLibrary([s])),exported=exportStudy(stored);
+ assert.match(exported,/\[WhiteElo "1725"\]/);assert.match(exported,/\[BlackElo "2034"\]/);
+ const [reimported]=importPgn(exported);assert.equal(reimported.tags.WhiteElo,'1725');assert.equal(reimported.tags.BlackElo,'2034');
+ assert.deepEqual(reimported.nodes,s.nodes);
+});
+test('Elo import handles missing, malformed, unsafe and unknown ratings without inventing values',()=>{
+ const [missing]=importPgn('1.e4 *');assert.equal(missing.tags.WhiteElo,undefined);assert.equal(missing.tags.BlackElo,undefined);
+ for(const bad of ['n/a','123.5','-42','999999999999999999999','1900xyz','Infinity']){
+  const [s]=importPgn('[WhiteElo "'+bad+'"]\n[BlackElo "1950"]\n\n1.d4 *');
+  assert.equal(s.tags.WhiteElo,undefined,bad);assert.equal(s.tags.BlackElo,'1950');
+  const exported=exportStudy(s);assert.doesNotMatch(exported,/WhiteElo/);assert.match(exported,/\[BlackElo "1950"\]/);
+ }
+ const [unknown]=importPgn('[WhiteElo "?"]\n[BlackElo "-"]\n\n1.e4 *');
+ assert.equal(unknown.tags.WhiteElo,'-');assert.equal(unknown.tags.BlackElo,'-');
+ const [roundtrip]=importPgn(exportStudy(unknown));assert.equal(roundtrip.tags.WhiteElo,'-');assert.equal(roundtrip.tags.BlackElo,'-');
+ assert.equal(studyFromMoves('rated',['e4'],{WhiteElo:1800,BlackElo:'1900'}).tags.WhiteElo,'1800');
+});
+const {JSDOM}=require('jsdom');
+async function until(predicate){for(let i=0;i<200;i++){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,5));}assert.fail('History traversal did not settle');}
+test('SPA Back cancellation keeps accepted route mounted and restores the same history entry; confirmed Back leaves',async()=>{
+ const dom=new JSDOM('',{url:'https://example.invalid/'}),browser=dom.window,nav=createNavigationController(browser);
+ try{
+  const observed=[];nav.subscribe(()=>observed.push(nav.getLocation()));
+  nav.change('/study');nav.change('/study?study=local-draft',true);
+  const length=browser.history.length;let allow=false,calls=0;
+  nav.registerGuard((next,current)=>{assert.equal(current,'/study?study=local-draft');assert.equal(next,'/');calls++;return allow;});
+  browser.history.back();
+  await until(()=>calls===1&&browser.location.pathname==='/study'&&browser.location.search==='?study=local-draft');
+  assert.equal(nav.getLocation(),'/study?study=local-draft');assert.equal(browser.history.length,length);assert.ok(!observed.includes('/'));
+  allow=true;browser.history.back();await until(()=>calls===2&&nav.getLocation()==='/');
+  assert.equal(browser.history.length,length);assert.equal(observed.at(-1),'/');
+ }finally{nav.dispose();dom.window.close();}
+});
+test('guard applies to programmatic pushes and Forward, while in-room selection remains allowed',async()=>{
+ const dom=new JSDOM('',{url:'https://example.invalid/'}),browser=dom.window,nav=createNavigationController(browser);
+ try{
+  nav.change('/study');nav.change('/account');browser.history.back();await until(()=>nav.getLocation()==='/study');
+  let allow=false,calls=0;nav.registerGuard(next=>{if(next.startsWith('/study'))return true;calls++;return allow;});
+  nav.change('/study?study=from-draft',true);assert.equal(calls,0);
+  nav.change('/dashboard');assert.equal(nav.getLocation(),'/study?study=from-draft');assert.equal(calls,1);
+  browser.history.forward();await until(()=>calls===2&&browser.location.pathname==='/study');
+  assert.equal(nav.getLocation(),'/study?study=from-draft');
+  allow=true;browser.history.forward();await until(()=>calls===3&&nav.getLocation()==='/account');
+ }finally{nav.dispose();dom.window.close();}
+});
+test('canceled Back to an old unmarked history entry preserves the visible draft and a later Back can leave',async()=>{
+ const dom=new JSDOM('',{url:'https://example.invalid/'}),browser=dom.window;
+ browser.history.pushState({},'','/study?study=old-entry');
+ const nav=createNavigationController(browser);
+ try{
+  let allow=false,calls=0;nav.registerGuard(()=>{calls++;return allow;});
+  browser.history.back();await until(()=>calls===1&&browser.location.pathname==='/study');
+  assert.equal(nav.getLocation(),'/study?study=old-entry');
+  allow=true;browser.history.back();await until(()=>calls===2&&nav.getLocation()==='/');
+ }finally{nav.dispose();dom.window.close();}
 });

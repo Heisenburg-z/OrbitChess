@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {useRouter,useSearchParams} from '../navigation';
+import {registerNavigationGuard,useRouter,useSearchParams} from '../navigation';
 import {PlayerHubHeader} from './PlayerHub';
 import {OpeningBoard} from './OpeningBoard';
 import {boardAt,childrenByParent,pathTo,moveLabel,endOfLine,newStudy,addStudyMove,setStudyNote,renameStudy,readLibrary,serializeLibrary,exportStudy,uniqueStudyId,nagSymbols,STUDY_STORAGE_KEY,MAX_STUDIES,MAX_NODES,MAX_DEPTH,MAX_NOTE,MAX_IMPORT_CHARS,type Study} from './studyModel';
@@ -33,20 +33,20 @@ export function StudyRoom(){
  const queue=useRef<StudyMutation[]>([]),writing=useRef(false),blocked=useRef(!!initial.error),dirty=useRef(false);
  const [saving,setSaving]=useState(false),[storageError,setStorageError]=useState(initial.error),[recovering,setRecovering]=useState(false);
  const [importText,setImportText]=useState(''),[busy,setBusy]=useState(false),[showImport,setShowImport]=useState(!library.length),[message,setMessage]=useState(''),[error,setError]=useState(''),[deleteConfirm,setDeleteConfirm]=useState(false),[titleDraft,setTitleDraft]=useState('');
- const workerRef=useRef<Worker|null>(null),timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),importGeneration=useRef(0);
+ const mounted=useRef(true),workerRef=useRef<Worker|null>(null),timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),importGeneration=useRef(0);
  const study=library.find(s=>s.id===id);
  const current=study?Math.min(position,study.nodes.length-1):0,node=study?.nodes[current];
  const path=useMemo(()=>study?pathTo(study,current):[],[study,current]),moves=useMemo(()=>study?path.map(i=>study.nodes[i].san):[],[study,path]);
  const board=useMemo(()=>study?boardAt(study,current):null,[study,current]),by=useMemo(()=>study?childrenByParent(study):{},[study]),rows=useMemo(()=>study?treeRows(study):[],[study]);
  const next=by[current]??[],parent=current>0?node!.parent:0;
  function stopImport(){importGeneration.current++;workerRef.current?.terminate();workerRef.current=null;if(timer.current)clearTimeout(timer.current);}
- useEffect(()=>()=>stopImport(),[]);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;stopImport();};},[]);
  useEffect(()=>{if(requested&&libraryRef.current.some(s=>s.id===requested)){idRef.current=requested;setId(requested);setPosition(0);setDeleteConfirm(false);}},[requested]);
  useEffect(()=>{setTitleDraft(study?.title??'');},[study?.id,study?.title]);
  function showLibrary(list:Study[]){libraryRef.current=list;setLibrary(list);}
  function freeze(reason:string,hasUnsavedChanges:boolean){
   blocked.current=true;if(hasUnsavedChanges)dirty.current=true;
-  setStorageError(reason);
+  if(mounted.current)setStorageError(reason);
  }
  function refreshLatest(){
   if(blocked.current||queue.current.length)return;
@@ -65,8 +65,13 @@ export function StudyRoom(){
  useEffect(()=>{
   const changed=(event:StorageEvent)=>{if((event.key===STUDY_STORAGE_KEY||event.key===null)&&!writing.current)refreshLatest();};
   const leave=(event:BeforeUnloadEvent)=>{if(queue.current.length||writing.current||dirty.current){event.preventDefault();event.returnValue='';}};
+  const unregister=registerNavigationGuard(next=>{
+   // Query-string navigation selects a study without unmounting the room.
+   if(next.split('?')[0].replace(/\/$/,'')==='/study')return true;
+   return !queue.current.length&&!writing.current&&!dirty.current||window.confirm('Study changes are still saving or exist only as a local draft. Leave this page anyway?');
+  });
   window.addEventListener('storage',changed);window.addEventListener('beforeunload',leave);
-  return()=>{window.removeEventListener('storage',changed);window.removeEventListener('beforeunload',leave);};
+  return()=>{unregister();window.removeEventListener('storage',changed);window.removeEventListener('beforeunload',leave);};
  },[]);
  async function flush(){
   if(writing.current||blocked.current)return;
@@ -75,9 +80,9 @@ export function StudyRoom(){
    while(queue.current.length){await writeSavedStudyMutation(queue.current[0]);queue.current.shift();}
    // An event from another tab may have arrived while this queue was draining.
    // Read the current stored version, rather than the last transaction snapshot.
-   refreshLatest();
+   if(mounted.current)refreshLatest();
   }catch(e){queue.current=[];freeze(e instanceof Error?e.message:'Study could not be saved.',true);}
-  finally{writing.current=false;setSaving(false);}
+  finally{writing.current=false;if(mounted.current)setSaving(false);}
  }
  function persist(mutation:StudyMutation){
   let list:Study[];
@@ -134,13 +139,7 @@ export function StudyRoom(){
   catch{setError('The selected file could not be read.');}
  }
  function saveAnnotation(note:string,nags:string[]){if(study)try{update(setStudyNote(study,current,note,nags));}catch(e){setError(e instanceof Error?e.message:'Cannot save note.');}}
- return <main className="account-shell social-shell study-room" onClickCapture={event=>{
-  if(!writing.current&&!dirty.current)return;
-  const anchor=(event.target as Element).closest?.('a[href]') as HTMLAnchorElement|null;
-  if(!anchor||anchor.target||anchor.download||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
-  const url=new URL(anchor.href,location.href);
-  if(url.origin===location.origin&&(url.pathname!==location.pathname||url.search!==location.search)&&!window.confirm('Study changes are still saving or exist only as a local draft. Leave this page anyway?')){event.preventDefault();event.stopPropagation();}
- }}><PlayerHubHeader/>
+ return <main className="account-shell social-shell study-room"><PlayerHubHeader/>
   <section className="opening-hero study-hero"><div><p className="orbit-eyebrow">DEVORBIT · CHESS ACADEMY</p><h1>Study Room</h1><p>Your private chess notebook. Import games, annotate critical moves, and build variations at your own pace.</p></div><span className="study-emblem" aria-hidden="true">♟︎<span>✎</span></span></section>
   <div className="study-toolbar account-panel">
    <div><p className="orbit-eyebrow">LOCAL LIBRARY · {library.length}/{MAX_STUDIES}</p><label htmlFor="study-select">Choose a study</label><select id="study-select" value={id} onChange={e=>{const s=library.find(v=>v.id===e.target.value);if(s)select(s);}} disabled={!library.length}>{!library.length?<option value="">No studies saved</option>:library.map(s=><option key={s.id} value={s.id}>{s.title} ({s.nodes.length-1} moves)</option>)}</select></div>

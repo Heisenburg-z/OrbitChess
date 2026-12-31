@@ -10,8 +10,20 @@ const STANDARD_FEN=new Chess().fen();
 const results=['*','1-0','0-1','1/2-1/2'];
 export const nagSymbols:Record<string,string>={'$1':'!','$2':'?','$3':'!!','$4':'??','$5':'!?','$6':'?!','$10':'=','$14':'⩲','$15':'⩱','$16':'±','$17':'∓','$18':'+−','$19':'−+'};
 const tagKeys=['Event','Site','Date','Round','White','Black','Result','WhiteElo','BlackElo','ECO','Opening','Variation','Annotator','Termination','TimeControl','Variant'];
+// The PGN parser returns Elo tags as numbers (not strings), and uses zero
+// for the standard unknown marker. Keep valid ratings as canonical PGN tags,
+// preserve unknown as "-", and never invent a rating from malformed data.
+function ratingTag(value:unknown){
+ if(typeof value==='string'){
+  const text=value.trim();if(text==='-'||text==='?')return '-';
+  if(!/^\d+$/.test(text))return '';
+  value=Number(text);
+ }
+ return typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?(value===0?'-':String(value)):'';
+}
 export function safeTags(tags:Record<string,unknown>){return Object.fromEntries(tagKeys.flatMap(key=>{
- const value=tags[key];const plain=typeof value==='string'?value:value&&typeof value==='object'&&'value' in value&&typeof value.value==='string'?value.value:'';
+ const value=tags[key];
+ if(key==='WhiteElo'||key==='BlackElo'){const rating=ratingTag(value);return rating?[[key,rating]]:[];}const plain=typeof value==='string'?value:value&&typeof value==='object'&&'value' in value&&typeof value.value==='string'?value.value:'';
  return plain?[[key,plain.replace(/[\r\n]/g,' ').slice(0,240)]]:[];
  }));}
 const root=():StudyNode=>({parent:-1,san:'',note:'',nags:[]});
